@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -31,6 +32,14 @@ export default defineConfig(({ mode }) => {
     preview: {
       port: Number(env.WEB_PORT) || 5173,
       strictPort: true,
+    },
+    // Vitest: unit + component tests in a simulated browser (jsdom)
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      include: ['src/**/*.test.{ts,tsx}'],
+      css: false,
+      restoreMocks: true,
     },
   }
 })

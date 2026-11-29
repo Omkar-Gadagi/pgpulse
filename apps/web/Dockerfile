@@ -26,6 +26,12 @@ RUN npx --workspace=@pgpulse/web vite build
 # ── 2. Serve ─────────────────────────────────────────────────
 # nginx-unprivileged runs as a non-root user and listens on 8080.
 FROM nginxinc/nginx-unprivileged:1.27-alpine
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# *.template files are run through envsubst at startup into /etc/nginx/conf.d/
+# (the official image's entrypoint does this), filling in the CSP's API origins.
+COPY apps/web/nginx/ /etc/nginx/templates/
+# Defaults match the default ports; docker-compose.yml overrides them from .env
+ENV API_ORIGIN=http://localhost:4000 \
+    API_WS_ORIGIN=ws://localhost:4000
+# The image ships a default.conf; ours replaces it via the template of the same name
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

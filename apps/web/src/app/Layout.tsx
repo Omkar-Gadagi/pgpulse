@@ -7,6 +7,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
 import { StatusBanner } from '@/components/layout/StatusBanner'
+import { Toaster } from 'sonner'
+import { AlertsProvider } from './AlertsProvider'
 import { LiveStatusProvider } from './LiveStatusProvider'
 
 export function Layout() {
@@ -16,6 +18,9 @@ export function Layout() {
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={300}>
         <LiveStatusProvider>
+          <AlertsProvider>
+          {/* Toasts for alerts firing/resolving; announced to screen readers by sonner */}
+          <Toaster theme="dark" position="bottom-right" richColors closeButton />
           {/* First Tab stop: lets keyboard users jump past the navigation */}
           <a
             href="#main"
@@ -43,6 +48,7 @@ export function Layout() {
               </main>
             </div>
           </div>
+          </AlertsProvider>
         </LiveStatusProvider>
       </TooltipProvider>
     </MotionConfig>

@@ -1,4 +1,4 @@
-// "Transactions/sec" live line, last 15 minutes.
+// "Transactions/sec" live line over the selected range (15 min – 24 h).
 //
 // Options are built ONCE (useState initialiser) from the buffered history.
 // After that, each live point is appended through the chart ref with
@@ -9,22 +9,22 @@ import { HighchartsReact, type HighchartsReactRefObject } from 'highcharts-react
 import type { Options } from 'highcharts'
 import { Highcharts } from '@/charts/highcharts'
 import { palette } from '@/charts/palette'
-import { appendLivePoint, LIVE_WINDOW_MS } from '@/charts/liveWindow'
+import { appendLivePoint } from '@/charts/liveWindow'
 import { formatDecimal } from '@/lib/format'
 import type { MetricsFeed } from '@/hooks/useMetrics'
 
-export function TpsChart({ getPoints, subscribeLive }: MetricsFeed) {
+export function TpsChart({ getPoints, subscribeLive, windowMs }: MetricsFeed) {
   const chartRef = useRef<HighchartsReactRefObject>(null)
 
   const [options] = useState<Options>(() => {
-    const cutoff = Date.now() - LIVE_WINDOW_MS
+    const cutoff = Date.now() - windowMs
     const data = getPoints()
       .filter((p) => Date.parse(p.ts) >= cutoff)
       .map((p) => [Date.parse(p.ts), p.tps] as [number, number | null])
 
     return {
       chart: { type: 'areaspline', height: 260 },
-      accessibility: { description: 'Transactions per second over the last 15 minutes, updated live.' },
+      accessibility: { description: 'Transactions per second over the selected time range, updated live.' },
       xAxis: { type: 'datetime' },
       yAxis: { min: 0, labels: { format: '{value:,.0f}' } },
       legend: { enabled: false },
@@ -57,10 +57,10 @@ export function TpsChart({ getPoints, subscribeLive }: MetricsFeed) {
       subscribeLive((snapshot) => {
         const chart = chartRef.current?.chart
         if (!chart) return
-        appendLivePoint(chart.series[0], Date.parse(snapshot.ts), snapshot.tps)
+        appendLivePoint(chart.series[0], Date.parse(snapshot.ts), snapshot.tps, windowMs)
         chart.redraw()
       }),
-    [subscribeLive],
+    [subscribeLive, windowMs],
   )
 
   return <HighchartsReact ref={chartRef} highcharts={Highcharts} options={options} />

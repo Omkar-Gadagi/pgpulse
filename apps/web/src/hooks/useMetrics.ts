@@ -1,6 +1,7 @@
 // Everything the dashboard needs, in one hook:
 //
-//   1. On mount: GET /api/metrics/history?range=1h to pre-fill the charts.
+//   1. On mount and whenever the range changes: GET /api/metrics/history to
+//      pre-fill the charts (15m uses the 1h history).
 //   2. Join the "dashboard" room (dashboard:subscribe) and leave it on unmount.
 //      Also re-join after every reconnect: the server forgets room membership
 //      when a socket drops, so without this the dashboard would silently freeze.
@@ -10,10 +11,22 @@
 //      React re-rendering them every 2 seconds.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
-import type { MetricsSnapshot, TopQueries } from '@/lib/types'
+import type { HistoryRange, MetricsSnapshot, TopQueries } from '@/lib/types'
 import { useSocket, useSocketEvent } from './useSocket'
 
-const HISTORY_WINDOW_MS = 60 * 60 * 1000
+export type ChartRange = '15m' | '1h' | '6h' | '24h'
+
+export const RANGE_MS: Record<ChartRange, number> = {
+  '15m': 15 * 60_000,
+  '1h': 60 * 60_000,
+  '6h': 6 * 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+}
+
+const HISTORY_FOR: Record<ChartRange, HistoryRange> = { '15m': '1h', '1h': '1h', '6h': '6h', '24h': '24h' }
+
+/** Keep at most a day of points in memory (the longest range). */
+const BUFFER_MS = RANGE_MS['24h']
 /** Cache-hit KPI averages this window: a single 2s window swings too much to read. */
 const CACHE_AVG_WINDOW_MS = 30_000
 
@@ -30,7 +43,7 @@ function averageCacheHit(points: MetricsSnapshot[], now: number): number | null 
   return recent.reduce((sum, p) => sum + (p.cacheHitRatio as number), 0) / recent.length
 }
 
-export function useMetrics() {
+export function useMetrics(range: ChartRange = '15m') {
   const { socket } = useSocket()
 
   const [latest, setLatest] = useState<MetricsSnapshot | null>(null)
@@ -44,8 +57,9 @@ export function useMetrics() {
   // 1. History
   useEffect(() => {
     const controller = new AbortController()
+    setHistoryStatus('loading')
     api
-      .history('1h', controller.signal)
+      .history(HISTORY_FOR[range], controller.signal)
       .then(({ samples }) => {
         // Merge with any live points that arrived while the request was in flight
         const lastHistoryTs = samples.length ? tsOf(samples[samples.length - 1]) : 0
@@ -60,7 +74,7 @@ export function useMetrics() {
         setHistoryStatus('error') // charts still start, just without back-fill
       })
     return () => controller.abort()
-  }, [])
+  }, [range])
 
   // 2. Room membership
   useEffect(() => {
@@ -80,7 +94,7 @@ export function useMetrics() {
     // Ignore duplicates/out-of-order points (e.g. the same snapshot saved to history)
     if (!last || tsOf(snapshot) > tsOf(last)) {
       points.push(snapshot)
-      const cutoff = tsOf(snapshot) - HISTORY_WINDOW_MS
+      const cutoff = tsOf(snapshot) - BUFFER_MS
       while (points.length && tsOf(points[0]) < cutoff) points.shift()
       listenersRef.current.forEach((listener) => listener(snapshot))
     }
@@ -104,4 +118,7 @@ export function useMetrics() {
   return { latest, cacheHitAvg, topQueries, historyStatus, getPoints, subscribeLive }
 }
 
-export type MetricsFeed = Pick<ReturnType<typeof useMetrics>, 'getPoints' | 'subscribeLive'>
+export type MetricsFeed = Pick<ReturnType<typeof useMetrics>, 'getPoints' | 'subscribeLive'> & {
+  /** how much time the chart shows (and keeps while live points arrive) */
+  windowMs: number
+}

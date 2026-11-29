@@ -9,11 +9,17 @@
 //   server → client  metrics:update  { ts, connections, tps, cacheHitRatio, dbSizeBytes, longestQuerySeconds }
 //                    queries:top     { ts, queries: [top 5 by total time] }  every 10s
 //                    target:status   { reachable, error? }
+//                    alert:event     a firing or resolved alert (sent to every logged-in client)
+//
+// Authentication: the handshake must carry a valid session cookie (same one
+// the REST API uses); otherwise the connection is refused with "unauthorized".
 import { Server } from 'socket.io';
 import { config } from './config.js';
 import { createCollector } from './collectors/overview.js';
 import { listQueries } from './collectors/queries.js';
 import { describeError } from './lib/errors.js';
+import { userForToken } from './lib/auth.js';
+import { readSessionToken } from './lib/middleware.js';
 
 const DASHBOARD_ROOM = 'dashboard';
 const TOP_QUERIES_INTERVAL_MS = 10_000;
@@ -21,7 +27,25 @@ const TOP_QUERIES_LIMIT = 5;
 
 export function attachSocket(httpServer) {
   const io = new Server(httpServer, {
-    cors: { origin: config.corsOrigin },
+    // credentials: true lets the browser send the session cookie on the handshake
+    cors: { origin: config.corsOrigins, credentials: true },
+  });
+
+  // Every connection must belong to a logged-in user. The Origin check
+  // mirrors the REST CSRF rule (cross-site WebSocket hijacking).
+  io.use(async (socket, next) => {
+    try {
+      const origin = socket.handshake.headers.origin;
+      if (origin && !config.corsOrigins.includes(origin.replace(/\/$/, ''))) {
+        return next(new Error('forbidden origin'));
+      }
+      const user = await userForToken(readSessionToken(socket.handshake.headers.cookie));
+      if (!user) return next(new Error('unauthorized'));
+      socket.data.userId = String(user.id);
+      next();
+    } catch (err) {
+      next(new Error(`unavailable: ${describeError(err)}`));
+    }
   });
 
   // Last known reachability, so new subscribers get it straight away and we
@@ -113,6 +137,10 @@ export function attachSocket(httpServer) {
   return {
     io,
     collector,
+    /** Push an alert event to every connected (= logged-in) client. */
+    broadcastAlert(event) {
+      io.emit('alert:event', event);
+    },
     stop() {
       collector.stop();
       stopTopQueries();

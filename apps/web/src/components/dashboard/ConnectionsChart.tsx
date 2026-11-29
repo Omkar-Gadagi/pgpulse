@@ -1,4 +1,4 @@
-// "Connections by state" live stacked area, last 15 minutes.
+// "Connections by state" live stacked area over the selected range.
 // The top edge of the stack is the total. Same live-update pattern as
 // TpsChart: build options once, then addPoint on each of the three series and
 // redraw ONCE per snapshot.
@@ -8,7 +8,7 @@ import { HighchartsReact, type HighchartsReactRefObject } from 'highcharts-react
 import type { Options } from 'highcharts'
 import { Highcharts } from '@/charts/highcharts'
 import { palette } from '@/charts/palette'
-import { appendLivePoint, LIVE_WINDOW_MS } from '@/charts/liveWindow'
+import { appendLivePoint } from '@/charts/liveWindow'
 import type { MetricsFeed } from '@/hooks/useMetrics'
 import type { MetricsSnapshot } from '@/lib/types'
 
@@ -28,17 +28,17 @@ interface SharedTooltipContext {
   points?: { y: number | null; color: string; series: { name: string } }[]
 }
 
-export function ConnectionsChart({ getPoints, subscribeLive }: MetricsFeed) {
+export function ConnectionsChart({ getPoints, subscribeLive, windowMs }: MetricsFeed) {
   const chartRef = useRef<HighchartsReactRefObject>(null)
 
   const [options] = useState<Options>(() => {
-    const cutoff = Date.now() - LIVE_WINDOW_MS
+    const cutoff = Date.now() - windowMs
     const points = getPoints().filter((p) => Date.parse(p.ts) >= cutoff)
 
     return {
       chart: { type: 'area', height: 260 },
       accessibility: {
-        description: 'Connections to the monitored database by state, stacked, over the last 15 minutes.',
+        description: 'Connections to the monitored database by state, stacked, over the selected time range.',
       },
       xAxis: { type: 'datetime' },
       yAxis: { min: 0, allowDecimals: false },
@@ -80,10 +80,10 @@ export function ConnectionsChart({ getPoints, subscribeLive }: MetricsFeed) {
         const chart = chartRef.current?.chart
         if (!chart) return
         const x = Date.parse(snapshot.ts)
-        SERIES.forEach((s, i) => appendLivePoint(chart.series[i], x, s.pick(snapshot)))
+        SERIES.forEach((s, i) => appendLivePoint(chart.series[i], x, s.pick(snapshot), windowMs))
         chart.redraw() // one repaint for all three series
       }),
-    [subscribeLive],
+    [subscribeLive, windowMs],
   )
 
   return <HighchartsReact ref={chartRef} highcharts={Highcharts} options={options} />

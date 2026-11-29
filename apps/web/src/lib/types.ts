@@ -4,8 +4,9 @@
 export interface Health {
   ok: boolean
   targetReachable: boolean
-  postgresVersion: string | null
-  database: string
+  /** only present for logged-in users */
+  postgresVersion?: string | null
+  database?: string
   error?: string
 }
 
@@ -201,11 +202,83 @@ export interface TablesReport {
   indexes: IndexStats[]
 }
 
+// ── Auth & users ──
+export type Role = 'admin' | 'viewer'
+
+export interface User {
+  id: string
+  email: string
+  role: Role
+  createdAt: string | null
+  lastLoginAt: string | null
+}
+
+// ── Alerts ──
+export type AlertMetricKey =
+  | 'target_reachable'
+  | 'cache_hit_ratio'
+  | 'longest_query_seconds'
+  | 'active_connections'
+  | 'total_connections'
+  | 'tps'
+  | 'db_size_bytes'
+  | 'blocked_sessions'
+  | 'idle_in_transaction'
+  | 'longest_transaction_seconds'
+
+export interface AlertMetric {
+  key: AlertMetricKey
+  label: string
+  unit: 'boolean' | 'ratio' | 'seconds' | 'count' | 'per_second' | 'bytes'
+  description: string
+}
+
+export type AlertSeverity = 'warning' | 'critical'
+
+export interface AlertRuleInput {
+  name: string
+  metric: AlertMetricKey
+  operator: '>' | '<'
+  threshold: number
+  durationSeconds: number
+  severity: AlertSeverity
+  enabled: boolean
+}
+
+export interface AlertRule extends AlertRuleInput {
+  id: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AlertEvent {
+  id: string
+  ruleId: string
+  ruleName: string | null
+  metric: AlertMetricKey | null
+  status: 'firing' | 'resolved'
+  severity: AlertSeverity
+  value: number | null
+  peakValue: number | null
+  message: string
+  startedAt: string
+  resolvedAt: string | null
+}
+
+// ── Settings ──
+export interface InstanceSettings {
+  version: string
+  target: { database: string; host: string; user: string | null; statementTimeoutMs: number; poolMax: number }
+  intervals: { collectMs: number; sampleMs: number; alertMs: number }
+  auth: { sessionTtlHours: number; cookieSecure: boolean }
+}
+
 // ── Socket.IO event maps (gives typed socket.on / socket.emit) ──
 export interface ServerToClientEvents {
   'metrics:update': (snapshot: MetricsSnapshot) => void
   'queries:top': (top: TopQueries) => void
   'target:status': (status: TargetStatus) => void
+  'alert:event': (event: AlertEvent) => void
 }
 
 export interface ClientToServerEvents {

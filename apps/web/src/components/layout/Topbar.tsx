@@ -5,8 +5,10 @@ import { Database } from 'lucide-react'
 import { useLiveStatus } from '@/hooks/useLiveStatus'
 import { useNow } from '@/hooks/useNow'
 import { formatAge } from '@/lib/format'
+import { AlertBell } from './AlertBell'
 import { LiveDot } from './LiveDot'
 import { MobileNav } from './MobileNav'
+import { UserMenu } from './UserMenu'
 
 function UpdatedAgo({ at }: { at: number | null }) {
   const now = useNow(1000)
@@ -35,9 +37,13 @@ export function Topbar() {
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-4">
+      <div className="ml-auto flex items-center gap-3 sm:gap-4">
         <UpdatedAgo at={lastUpdateAt} />
         <LiveDot state={state} />
+        <div className="flex items-center gap-1">
+          <AlertBell />
+          <UserMenu />
+        </div>
       </div>
     </header>
   )

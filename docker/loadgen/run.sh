@@ -127,20 +127,20 @@ long_query_loop() {
 # row, then goes off to do something else without committing. Postgres shows
 # it as "idle in transaction", and it keeps holding the row lock, so every
 # other writer to that row queues up behind it.
-#   holder   UPDATE row 1, then idle in transaction for 20 s
+#   holder   UPDATE row 1, then idle in transaction for 25 s
 #   waiter 1 UPDATE row 1 → blocked by holder
 #   waiter 2 UPDATE row 1 → blocked by holder and waiter 1 (a chain)
 lock_conflict_loop() {
   while true; do
     sleep $((30 + RANDOM % 30))
-    log "lock conflict: holder idle in transaction for 20s, 2 waiters queued behind it"
+    log "lock conflict: holder idle in transaction for 25s, 2 waiters queued behind it"
 
     # \! runs a shell command INSIDE psql while the transaction stays open, so
     # the backend sits in "idle in transaction" holding the row lock.
     PGAPPNAME=loadgen-lock-holder "${PSQL[@]}" > /dev/null <<'SQL' &
 BEGIN;
 UPDATE lock_demo SET val = val + 1 WHERE id = 1;
-\! sleep 20
+\! sleep 25
 COMMIT;
 SQL
     sleep 2

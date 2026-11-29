@@ -1,0 +1,74 @@
+// User management (admin only).
+//
+//   GET    /api/users
+//   POST   /api/users        { email, password, role }
+//   PATCH  /api/users/:id    { role }
+//   DELETE /api/users/:id
+//
+// Guard rails: you can't delete yourself, and the last admin can't be
+// demoted or deleted, so the instance can never lock itself out.
+import { Router } from 'express';
+import { z } from 'zod';
+import { appQuery } from '../db/app.js';
+import { ROLES, countAdmins, createUser, deleteUserSessions, findUserByEmail, listUsers, toPublicUser } from '../lib/auth.js';
+import { requireRole, validate } from '../lib/middleware.js';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/password.js';
+
+export const usersRouter = Router();
+usersRouter.use('/users', requireRole('admin'));
+
+const idParams = z.object({ id: z.string().regex(/^\d{1,18}$/, 'Invalid id') });
+
+const createSchema = z.object({
+  email: z.email('Enter a valid email address').max(254),
+  password: z
+    .string()
+    .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
+    .max(MAX_PASSWORD_LENGTH),
+  role: z.enum(ROLES),
+});
+
+const updateSchema = z.object({ role: z.enum(ROLES) });
+
+async function getUser(id) {
+  const { rows } = await appQuery('SELECT * FROM users WHERE id = $1', [id]);
+  return rows[0] ?? null;
+}
+
+usersRouter.get('/users', async (_req, res) => {
+  res.json({ users: await listUsers() });
+});
+
+usersRouter.post('/users', validate(createSchema), async (req, res) => {
+  const { email, password, role } = req.valid.body;
+  if (await findUserByEmail(email)) {
+    return res.status(409).json({ error: 'A user with this email already exists', fields: [{ path: 'email', message: 'Already exists' }] });
+  }
+  const user = await createUser({ email, password, role });
+  res.status(201).json({ user: toPublicUser(user) });
+});
+
+usersRouter.patch('/users/:id', validate(idParams, 'params'), validate(updateSchema), async (req, res) => {
+  const user = await getUser(req.valid.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const { role } = req.valid.body;
+  if (user.role === 'admin' && role !== 'admin' && (await countAdmins()) <= 1) {
+    return res.status(409).json({ error: 'Cannot demote the last admin' });
+  }
+  const { rows } = await appQuery('UPDATE users SET role = $2 WHERE id = $1 RETURNING *', [user.id, role]);
+  res.json({ user: toPublicUser(rows[0]) });
+});
+
+usersRouter.delete('/users/:id', validate(idParams, 'params'), async (req, res) => {
+  const user = await getUser(req.valid.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (String(user.id) === String(req.user.id)) {
+    return res.status(409).json({ error: 'You cannot delete your own account' });
+  }
+  if (user.role === 'admin' && (await countAdmins()) <= 1) {
+    return res.status(409).json({ error: 'Cannot delete the last admin' });
+  }
+  await deleteUserSessions(user.id);
+  await appQuery('DELETE FROM users WHERE id = $1', [user.id]);
+  res.status(204).end();
+});

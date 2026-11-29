@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 
 // Load the repo-root .env (two levels up from apps/server/src).
 // dotenv never overwrites variables that already exist, so inside Docker
-// the values passed by docker-compose.yml win over the file.
+// (and in tests) the values passed in the environment win over the file.
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(here, '../../../.env'), quiet: true });
 
@@ -28,26 +28,61 @@ function integer(name, fallback) {
   return value;
 }
 
+function boolean(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(raw.toLowerCase());
+}
+
+const isProduction = process.env.NODE_ENV === 'production';
+
 export const config = Object.freeze({
+  isProduction,
+  isTest: process.env.NODE_ENV === 'test',
   port: integer('SERVER_PORT', 4000),
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  /** Browser origins allowed to call the API (comma-separated). Also the CSRF allowlist. */
+  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, ''))
+    .filter(Boolean),
 
   // Monitored database: read-only user, small pool, hard query timeout
   targetDatabaseUrl: required('TARGET_DATABASE_URL'),
   targetStatementTimeoutMs: integer('TARGET_STATEMENT_TIMEOUT_MS', 5000),
   targetPoolMax: 5,
 
-  // pgPulse's own database (metric history)
+  // pgPulse's own database (metric history, users, sessions, alerts)
   appDatabaseUrl: required('APP_DATABASE_URL'),
 
   collectIntervalMs: integer('COLLECT_INTERVAL_MS', 2000),
   sampleIntervalMs: integer('SAMPLE_INTERVAL_MS', 60000),
+  alertIntervalMs: integer('ALERT_INTERVAL_MS', 10000),
+
+  // ── Authentication ──
+  /** Created as the first admin when the users table is empty. */
+  adminEmail: process.env.ADMIN_EMAIL || '',
+  adminPassword: process.env.ADMIN_PASSWORD || '',
+  sessionTtlHours: integer('SESSION_TTL_HOURS', 12),
+  /** Send the session cookie only over HTTPS. Must be true behind TLS in production. */
+  cookieSecure: boolean('COOKIE_SECURE', false),
+  /** Failed logins allowed per IP + email per 15 minutes. */
+  loginRateLimit: integer('LOGIN_RATE_LIMIT', 10),
 });
 
 // Database name only, for logs and the UI. Never log the full URL (it has the password).
 export function databaseName(url) {
   try {
     return new URL(url).pathname.replace(/^\//, '') || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** host:port of a connection URL, without credentials (for the Settings page). */
+export function databaseHost(url) {
+  try {
+    const u = new URL(url);
+    return u.port ? `${u.hostname}:${u.port}` : u.hostname;
   } catch {
     return 'unknown';
   }

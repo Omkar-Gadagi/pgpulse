@@ -20,7 +20,11 @@
     "lint": "npm run lint --workspaces --if-present",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
-    "docker:reset": "docker compose down -v"
+    "docker:reset": "docker compose down -v",
+    "test": "npm test --workspaces --if-present",
+    "test:integration": "npm run test:integration -w @pgpulse/server",
+    "typecheck": "npm run typecheck -w @pgpulse/web",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "keywords": [
     "postgresql",

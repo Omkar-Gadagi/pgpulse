@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web · typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w @pgpulse/web
+      - run: npm run lint -w @pgpulse/web
+      - run: npm test -w @pgpulse/web
+      - run: npx --workspace=@pgpulse/web vite build
+
+  server:
+    name: Server · unit + integration tests (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci_postgres_password
+      READER_USER: pgpulse_reader
+      READER_PASSWORD: ci_reader_password
+      TARGET_DATABASE_URL: postgres://pgpulse_reader:ci_reader_password@localhost:5432/demo_shop
+      APP_DATABASE_URL: postgres://postgres:ci_postgres_password@localhost:5432/pgpulse
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Same image, flags and init scripts as the Docker demo. Started with
+      # `docker run` because service containers can't pass -c flags to Postgres.
+      - name: Start PostgreSQL 16 with pg_stat_statements
+        run: |
+          docker run -d --name pg -p 5432:5432 \
+            -e POSTGRES_PASSWORD -e READER_USER -e READER_PASSWORD \
+            -v "$PWD/docker/postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro" \
+            -v "$PWD/docker/postgres/init.sql:/pgpulse/init.sql:ro" \
+            postgres:16 \
+            -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
+          for i in $(seq 1 60); do
+            docker exec pg pg_isready -h localhost -U postgres -d demo_shop && break
+            sleep 1
+          done
+          docker exec pg psql -U postgres -d demo_shop -c "SELECT count(*) FROM pg_stat_statements"
+
+      - run: npm test -w @pgpulse/server
+      - run: npm run test:integration -w @pgpulse/server
+
+      - name: Postgres logs on failure
+        if: failure()
+        run: docker logs pg
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose build

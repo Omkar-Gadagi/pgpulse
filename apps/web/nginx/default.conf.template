@@ -1,13 +1,17 @@
 # Static hosting for the pgPulse single-page app.
+# This is a TEMPLATE: the nginx image runs envsubst on it at startup, filling
+# in ${API_ORIGIN} / ${API_WS_ORIGIN} (set in docker-compose.yml). nginx's own
+# variables ($uri) have no braces and are left alone.
 server {
   listen 8080;
   server_name _;
   root /usr/share/nginx/html;
+  server_tokens off; # don't advertise the nginx version
 
   # Vite puts a content hash in asset filenames, so they can be cached forever.
   location /assets/ {
-    expires 1y;
-    add_header Cache-Control "public, immutable";
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
     try_files $uri =404;
   }
 
@@ -15,7 +19,8 @@ server {
   # React Router takes over. index.html itself is never cached, so a new
   # deploy is picked up on the next page load.
   location / {
-    add_header Cache-Control "no-cache";
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "no-cache" always;
     try_files $uri $uri/ /index.html;
   }
 

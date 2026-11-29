@@ -16,8 +16,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Queries', icon: ScrollText, to: '/queries' },
   { label: 'Activity & Locks', icon: Lock, to: '/activity' },
   { label: 'Tables & Indexes', icon: Table2, to: '/tables' },
-  { label: 'Alerts', icon: Bell, soon: true },
-  { label: 'Settings', icon: Settings, soon: true },
+  { label: 'Alerts', icon: Bell, to: '/alerts' },
+  { label: 'Settings', icon: Settings, to: '/settings' },
 ]
 
 export const BRAND_ICON = Activity

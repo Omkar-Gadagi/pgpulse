@@ -48,7 +48,7 @@ async function readCounters() {
   };
 }
 
-function connectionsFromRows(rows) {
+export function connectionsFromRows(rows) {
   const byState = Object.fromEntries(rows.map((r) => [r.state ?? 'other', r.count]));
   return {
     active: byState.active ?? 0,
@@ -60,7 +60,7 @@ function connectionsFromRows(rows) {
 }
 
 /** Rates between two counter readings. null when they can't be computed honestly. */
-function computeRates(prev, curr) {
+export function computeRates(prev, curr) {
   const dtMs = curr.at - prev.at;
   const dXacts = curr.xacts - prev.xacts;
   const dHit = curr.blksHit - prev.blksHit;

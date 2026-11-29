@@ -39,7 +39,7 @@ export function Findings({ findings, onOpenTable }: FindingsProps) {
             <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="sr-only">{label}:</span>
+                <span className="sr-only">{label}: </span>
                 <span className="font-medium text-foreground">{f.title}</span>
                 {f.bytes !== undefined && (
                   <span className="tabular text-xs text-muted-foreground">{formatBytes(f.bytes)}</span>
@@ -55,6 +55,9 @@ export function Findings({ findings, onOpenTable }: FindingsProps) {
             {onOpenTable ? (
               <button
                 type="button"
+                // Explicit name: browsers join the inner spans without spaces
+                // ("Warning:Unused index …idx2.0 KBNever used.")
+                aria-label={`${label}: ${f.title}${f.bytes !== undefined ? `, ${formatBytes(f.bytes)}` : ''}. ${f.detail} Open ${f.table}.`}
                 onClick={() => onOpenTable(f.table)}
                 className={cn(boxClass, 'outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring')}
               >

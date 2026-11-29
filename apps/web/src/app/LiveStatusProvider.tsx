@@ -44,7 +44,7 @@ export function LiveStatusProvider({ children }: { children: ReactNode }) {
         if (cancelled) return
         setServerReachable(true)
         setServerError(null)
-        setDatabase(health.database)
+        if (health.database) setDatabase(health.database)
         if (health.postgresVersion) setPostgresVersion(health.postgresVersion)
         setTarget({ reachable: health.targetReachable, error: health.error ?? null })
         if (health.targetReachable) setLastUpdateAt((prev) => Math.max(prev ?? 0, Date.now()))
