@@ -7,6 +7,7 @@ import type {
   QueryList,
   QuerySort,
   QueryStats,
+  TablesReport,
 } from './types'
 
 /** Base URL of the pgPulse server. Baked in at build time by Vite. */
@@ -72,6 +73,8 @@ export const api = {
     getJson<QueryStats>(`/api/queries/${encodeURIComponent(queryId)}`, signal),
 
   activity: (signal?: AbortSignal) => getJson<Activity>('/api/activity', signal),
+
+  tables: (signal?: AbortSignal) => getJson<TablesReport>('/api/tables', signal),
 }
 
 /** Turn anything thrown into a message fit for the UI. */

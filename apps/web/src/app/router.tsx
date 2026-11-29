@@ -17,6 +17,7 @@ export const router = createBrowserRouter([
           { index: true, lazy: async () => ({ Component: (await import('@/pages/Dashboard')).default }) },
           { path: 'queries', lazy: async () => ({ Component: (await import('@/pages/Queries')).default }) },
           { path: 'activity', lazy: async () => ({ Component: (await import('@/pages/Activity')).default }) },
+          { path: 'tables', lazy: async () => ({ Component: (await import('@/pages/Tables')).default }) },
           { path: '*', lazy: async () => ({ Component: (await import('@/pages/NotFound')).default }) },
         ],
       },

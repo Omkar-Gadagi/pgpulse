@@ -79,6 +79,18 @@ export function formatAge(fromMs: number | null, nowMs: number): string {
   return `${Math.floor(minutes / 60)}h ago`
 }
 
+/** ISO timestamp → "5m ago" / "2h ago" / "3d ago"; "never" for null. */
+export function formatSince(iso: string | null | undefined, nowMs = Date.now()): string {
+  if (!iso) return 'never'
+  const seconds = Math.max(0, Math.round((nowMs - Date.parse(iso)) / 1000))
+  if (seconds < 60) return `${seconds}s ago`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `${hours}h ago`
+  return `${Math.floor(hours / 24)}d ago`
+}
+
 /** Collapse whitespace so multi-line SQL fits on one table row. */
 export function oneLineSql(sql: string): string {
   return sql.replace(/\s+/g, ' ').trim()

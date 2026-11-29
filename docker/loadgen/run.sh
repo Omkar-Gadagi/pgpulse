@@ -61,6 +61,11 @@ WHERE NOT EXISTS (SELECT 1 FROM orders_archive LIMIT 1);
 
 ANALYZE orders_archive;
 
+-- A deliberately USELESS index for the Tables & Indexes page: no query ever
+-- filters pgbench_history by mtime, yet every pgbench INSERT must update it.
+-- (pgbench's own tables otherwise only have primary keys, which are never "unused".)
+CREATE INDEX IF NOT EXISTS pgbench_history_mtime_idx ON pgbench_history (mtime);
+
 -- One hot row that the lock-conflict loop fights over
 CREATE TABLE IF NOT EXISTS lock_demo (id INT PRIMARY KEY, val INT NOT NULL);
 INSERT INTO lock_demo VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
@@ -70,6 +75,9 @@ log "orders_archive ready ($("${PSQL[@]}" -tAc 'SELECT count(*) FROM orders_arch
 # ── 4. Steady OLTP traffic: pgbench in 5-minute rounds ───────
 pgbench_loop() {
   while true; do
+    # pgbench appends a row to pgbench_history on EVERY transaction (~2,000/s here)
+    # and never deletes them. Without this the demo database grows by ~1 GB a day.
+    "${PSQL[@]}" -c "TRUNCATE pgbench_history;" > /dev/null || log "could not truncate pgbench_history"
     log "pgbench round: 5 clients, 2 threads, 300s"
     pgbench -c 5 -j 2 -T 300 -n "$DB" > /dev/null 2>&1 || log "pgbench round failed, retrying"
     sleep 2

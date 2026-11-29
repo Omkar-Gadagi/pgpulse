@@ -14,6 +14,7 @@ When an app slows down, the cause is very often the database: one expensive quer
 - **Live Highcharts.** A transactions/sec line and a "connections by state" stacked area covering the last 15 minutes. They are pre-filled from stored history, then new points are appended with `series.addPoint` instead of re-rendering the chart.
 - **Slow queries page.** Search (debounced), sort by total time, mean time or calls, % share of total execution time, a donut of the top 10, and a detail drawer with formatted SQL, a copy button and per-query cache hit ratio.
 - **Activity & Locks.** Every session from `pg_stat_activity` (state, wait event, how long its transaction has been open) and a **blocking tree** built from `pg_blocking_pids()`. It shows which session holds the lock, who is queued behind it, and the exact lock each one waits for (from `pg_locks`). The page polls every 3 seconds, pauses while the tab is hidden, and can be paused to read a snapshot.
+- **Tables & Indexes.** Size of every table and index, live vs dead rows, sequential vs index scans, last vacuum/analyze, and a **Highcharts treemap** of where the disk space goes. **Findings** are worked out on the server: tables read mostly by full scans (missing index?), unused indexes that cost every write, dead-row build-up waiting for VACUUM, and tables never analyzed.
 - **Shareable state.** Sort, search and the open query live in the URL (`/queries?sort=mean_time&q=orders&queryId=…`). The dashboard's top-5 rows link straight to a query's drawer.
 - **Metric history.** A sample is saved to pgPulse's own database every 60 seconds and kept for 7 days.
 - **Safe by design.** It never writes to the monitored database: a dedicated `pg_monitor` role, read-only sessions, a 5-second statement timeout and a pool of at most 5 connections.
@@ -32,6 +33,10 @@ When an app slows down, the cause is very often the database: one expensive quer
 
 *Activity & Locks catching the classic incident: a client opened a transaction, updated a row and went quiet ("idle in transaction"), so two other writers queue behind its row lock.*
 
+![Tables & Indexes: findings, disk-space treemap and table statistics](docs/screenshots/tables.png)
+
+*Tables & Indexes flagging a 500k-row table with no index that has been fully scanned thousands of times, an index nothing ever reads, and a table that is 12% dead rows.*
+
 ## Quick start (Docker)
 
 Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose v2).
@@ -48,7 +53,7 @@ Open **http://localhost:5173**. The dashboard goes live within a few seconds.
 | Service | What it is | Host port |
 |---|---|---|
 | `postgres` | PostgreSQL 16 with `pg_stat_statements`: `demo_shop` (monitored) and `pgpulse` (app) | `5433` |
-| `loadgen` | `pgbench` traffic, slow queries on a 500k-row table with no index, and a staged lock conflict every 30–60 s | n/a |
+| `loadgen` | `pgbench` traffic, slow queries on a 500k-row table with no index, a staged lock conflict every 30–60 s, and one deliberately unused index | n/a |
 | `server` | pgPulse API (Express + Socket.IO) | `4000` |
 | `web` | pgPulse UI (static build served by nginx) | `5173` |
 
@@ -135,6 +140,7 @@ The cache-hit KPI shows a **30-second average**, because a single 2-second windo
 | `GET` | `/api/queries?sort=total_time&limit=50&search=` | `{ sort, limit, search, totalExecTimeMs, queries[] }`. `sort` ∈ `total_time`, `mean_time`, `calls` (whitelisted); `limit` 1–200. |
 | `GET` | `/api/queries/:queryId` | One statement: SQL, calls, total/mean/min/max time, rows, block hits/reads, cache hit ratio, % of total. 404 if unknown. |
 | `GET` | `/api/metrics/history?range=1h` | `{ range, samples[] }`, oldest first; `range` ∈ `1h`, `6h`, `24h`. |
+| `GET` | `/api/tables` | `{ ts, statsReset, summary, findings[], tables[], indexes[] }`: sizes, live/dead rows, scan counts, vacuum/analyze times per table; size, scans and `unused` per index; findings with `severity` ∈ `critical`, `warning`, `info`. |
 | `GET` | `/api/activity` | `{ ts, summary, sessions[] }`. Each session has state, wait event, transaction/query/state durations, `blockedBy[]`, `blocking[]` and `waitingFor { locktype, mode, relation }`. |
 
 Invalid input gets a `400` with the allowed values, and an unreachable database gets a `503` with the reason. Search text and ids are bind parameters, and `ORDER BY` comes from a server-side whitelist, so there's no SQL injection path.
@@ -170,24 +176,24 @@ pgpulse/
 │   │   │   ├── config.js        environment variables, validated
 │   │   │   ├── socket.js        dashboard room, starts/stops the collectors
 │   │   │   ├── db/              target (read-only) and app pools, startup migration
-│   │   │   ├── collectors/      overview (deltas), queries, activity, 60s history sampler
-│   │   │   ├── routes/          health, overview, queries, metrics, activity
+│   │   │   ├── collectors/      overview (deltas), queries, activity, tables, 60s history sampler
+│   │   │   ├── routes/          health, overview, queries, metrics, activity, tables
 │   │   │   └── sql/             the statistics queries, as real .sql files
 │   │   ├── scripts/watch-metrics.js
 │   │   └── Dockerfile
 │   └── web/                     React + TypeScript UI
 │       ├── src/
 │       │   ├── app/             router, layout, live-status provider
-│       │   ├── pages/           Dashboard, Queries, Activity
-│       │   ├── components/      layout/, dashboard/, queries/, activity/, ui/ (shadcn)
-│       │   ├── hooks/           useSocket, useMetrics, useQueries, useActivity, …
+│       │   ├── pages/           Dashboard, Queries, Activity, Tables
+│       │   ├── components/      layout/, dashboard/, queries/, activity/, tables/, ui/ (shadcn)
+│       │   ├── hooks/           useSocket, useMetrics, useQueries, useActivity, useTables, …
 │       │   ├── charts/          Highcharts setup, dark theme, live-window helper
 │       │   └── lib/             api client, types, formatters, thresholds
 │       ├── nginx.conf
 │       └── Dockerfile
 ├── docker/
 │   ├── postgres/                init.sh + init.sql (databases, read-only role, schema)
-│   └── loadgen/run.sh           pgbench, slow queries, long sleeps, a staged lock conflict
+│   └── loadgen/run.sh           pgbench, slow queries, long sleeps, lock conflict, unused index
 ├── docs/screenshots/
 ├── docker-compose.yml
 └── .env.example
@@ -199,7 +205,7 @@ pgpulse/
 - [x] Slow queries page (search, sort, detail drawer, top-10 donut)
 - [x] One-command Docker demo
 - [x] **Activity & Locks**: live sessions and a blocking-lock tree
-- [ ] **Tables & Indexes**: sizes, dead rows, vacuum status, unused indexes (treemap)
+- [x] **Tables & Indexes**: sizes, dead rows, vacuum status, unused indexes (treemap)
 - [ ] History range picker (1h / 6h / 24h; the API already supports it)
 - [ ] **Alerts**: threshold rules and alert history
 - [ ] **Settings**: saved connections, connect to any database from the UI

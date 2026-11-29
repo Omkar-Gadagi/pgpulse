@@ -121,6 +121,86 @@ export interface Activity {
   sessions: Session[]
 }
 
+// ── Tables & Indexes (GET /api/tables) ──
+export interface TableStats {
+  relid: string
+  schema: string
+  name: string
+  /** heap + indexes + TOAST */
+  totalBytes: number
+  tableBytes: number
+  indexBytes: number
+  liveRows: number
+  deadRows: number
+  /** dead / (live + dead), 0..1 */
+  deadRatio: number
+  modifiedSinceAnalyze: number
+  seqScans: number
+  seqRowsRead: number
+  /** null when the table has no index */
+  idxScans: number | null
+  /** share of scans that used an index, 0..1; null if never scanned */
+  indexScanRatio: number | null
+  inserts: number
+  updates: number
+  deletes: number
+  hotUpdates: number
+  /** most recent of manual and auto vacuum (ISO) */
+  lastVacuum: string | null
+  lastAutovacuum: string | null
+  lastAnalyze: string | null
+  vacuumCount: number
+  indexCount: number
+}
+
+export interface IndexStats {
+  indexrelid: string
+  relid: string
+  schema: string
+  table: string
+  name: string
+  bytes: number
+  scans: number
+  rowsRead: number
+  lastScan: string | null
+  isUnique: boolean
+  isPrimary: boolean
+  isValid: boolean
+  definition: string
+  /** zero scans and not enforcing a constraint */
+  unused: boolean
+}
+
+export type FindingSeverity = 'critical' | 'warning' | 'info'
+
+export interface Finding {
+  kind: 'unused_index' | 'seq_scan_heavy' | 'dead_tuples' | 'never_analyzed'
+  severity: FindingSeverity
+  table: string
+  index?: string
+  title: string
+  detail: string
+  bytes?: number
+}
+
+export interface TablesReport {
+  ts: string
+  /** when usage counters started; null = never reset */
+  statsReset: string | null
+  summary: {
+    tables: number
+    indexes: number
+    totalBytes: number
+    indexBytes: number
+    deadRows: number
+    unusedIndexes: number
+    unusedIndexBytes: number
+  }
+  findings: Finding[]
+  tables: TableStats[]
+  indexes: IndexStats[]
+}
+
 // ── Socket.IO event maps (gives typed socket.on / socket.emit) ──
 export interface ServerToClientEvents {
   'metrics:update': (snapshot: MetricsSnapshot) => void
