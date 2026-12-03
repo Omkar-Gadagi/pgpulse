@@ -108,3 +108,15 @@ test('values are formatted in human units', () => {
   assert.equal(formatMetricValue('target_reachable', 0), 'no');
   assert.match(alertMessage(rule({ metric: 'cache_hit_ratio', operator: '<', threshold: '0.95' }), 0.9), /90\.00%.*< 95\.00%/);
 });
+
+test('editing a firing rule closes the old alert and restarts the clock', () => {
+  const r = rule({ duration_seconds: 20, updated_at: new Date(50_000) });
+  const open = new Map([['1', { id: 9, peak_value: '60', started_at: new Date(10_000) }]]);
+  const since = new Map([['1', 10_000]]);
+  const { resolve, fire } = run([r], { longest_query_seconds: 99 }, { open, since, now: 60_000 });
+  assert.equal(resolve[0].reason, 'rule edited');
+  assert.equal(fire.length, 0);
+  // next check: still breaching, but the 20s start again from now
+  assert.equal(run([r], { longest_query_seconds: 99 }, { since, now: 70_000 }).fire.length, 0);
+  assert.equal(run([r], { longest_query_seconds: 99 }, { since, now: 90_000 }).fire.length, 1);
+});

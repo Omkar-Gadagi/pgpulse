@@ -17,22 +17,31 @@ export async function attachUser(req, _res, next) {
     const user = token ? await userForToken(token) : null;
     if (user) req.user = user;
   } catch (err) {
-    // App DB down: carry on unauthenticated; protected routes will answer 401/503
+    // We don't know whether this session is valid. Saying 401 would sign every
+    // user out each time Postgres restarts, so protected routes answer 503.
+    req.authUnavailable = true;
     console.warn('[auth] session lookup failed:', describeError(err));
   }
   next();
 }
 
-/** 401 unless logged in. */
+function rejectAnonymous(req, res) {
+  if (req.authUnavailable) {
+    return res.status(503).json({ error: "pgPulse can't reach its database right now. Try again shortly." });
+  }
+  return res.status(401).json({ error: 'Authentication required' });
+}
+
+/** 401 unless logged in (503 if sessions can't be checked). */
 export function requireAuth(req, res, next) {
-  if (!req.user) return res.status(401).json({ error: 'Authentication required' });
+  if (!req.user) return rejectAnonymous(req, res);
   next();
 }
 
 /** 403 unless the logged-in user has one of the given roles. Use after requireAuth. */
 export function requireRole(...roles) {
   return (req, res, next) => {
-    if (!req.user) return res.status(401).json({ error: 'Authentication required' });
+    if (!req.user) return rejectAnonymous(req, res);
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'You do not have permission to do this', requiredRole: roles });
     }

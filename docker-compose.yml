@@ -96,6 +96,7 @@ services:
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
+      TRUST_PROXY: ${TRUST_PROXY:-}
       NODE_ENV: production
     ports:
       - "${SERVER_PORT:-4000}:4000"

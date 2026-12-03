@@ -13,8 +13,6 @@ import { ALERT_METRICS, METRIC_KEYS } from '../alerts/metrics.js';
 import { listEvents } from '../alerts/evaluator.js';
 import { requireRole, validate } from '../lib/middleware.js';
 
-export const alertsRouter = Router();
-
 const idParams = z.object({ id: z.string().regex(/^\d{1,18}$/, 'Invalid id') });
 
 const ruleFields = {
@@ -59,49 +57,63 @@ const COLUMN = {
   enabled: 'enabled',
 };
 
-alertsRouter.get('/alerts/metrics', (_req, res) => {
-  res.json({ metrics: Object.entries(ALERT_METRICS).map(([key, m]) => ({ key, ...m })) });
-});
+/**
+ * @param {{ onChange: () => void }} deps  called after rules change, so every open
+ *   browser refreshes. Deleting a rule also deletes its events; without this the
+ *   bell would keep counting an alert that no longer exists.
+ */
+export function createAlertsRouter({ onChange }) {
+  const alertsRouter = Router();
 
-alertsRouter.get('/alerts/rules', async (_req, res) => {
-  const { rows } = await appQuery('SELECT * FROM alert_rules ORDER BY created_at');
-  res.json({ rules: rows.map(toPublicRule) });
-});
+  alertsRouter.get('/alerts/metrics', (_req, res) => {
+    res.json({ metrics: Object.entries(ALERT_METRICS).map(([key, m]) => ({ key, ...m })) });
+  });
 
-alertsRouter.post('/alerts/rules', requireRole('admin'), validate(createRuleSchema), async (req, res) => {
-  const r = req.valid.body;
-  const { rows } = await appQuery(
-    `INSERT INTO alert_rules (name, metric, operator, threshold, duration_seconds, severity, enabled, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [r.name, r.metric, r.operator, r.threshold, r.durationSeconds, r.severity, r.enabled, req.user.id],
-  );
-  res.status(201).json({ rule: toPublicRule(rows[0]) });
-});
+  alertsRouter.get('/alerts/rules', async (_req, res) => {
+    const { rows } = await appQuery('SELECT * FROM alert_rules ORDER BY created_at');
+    res.json({ rules: rows.map(toPublicRule) });
+  });
 
-alertsRouter.patch(
-  '/alerts/rules/:id',
-  requireRole('admin'),
-  validate(idParams, 'params'),
-  validate(updateRuleSchema),
-  async (req, res) => {
-    // Column names come from the fixed COLUMN map, values are bind parameters
-    const entries = Object.entries(req.valid.body);
-    const sets = entries.map(([key], i) => `${COLUMN[key]} = $${i + 2}`);
+  alertsRouter.post('/alerts/rules', requireRole('admin'), validate(createRuleSchema), async (req, res) => {
+    const r = req.valid.body;
     const { rows } = await appQuery(
-      `UPDATE alert_rules SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`,
-      [req.valid.params.id, ...entries.map(([, value]) => value)],
+      `INSERT INTO alert_rules (name, metric, operator, threshold, duration_seconds, severity, enabled, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [r.name, r.metric, r.operator, r.threshold, r.durationSeconds, r.severity, r.enabled, req.user.id],
     );
-    if (!rows[0]) return res.status(404).json({ error: 'Rule not found' });
-    res.json({ rule: toPublicRule(rows[0]) });
-  },
-);
+    onChange();
+    res.status(201).json({ rule: toPublicRule(rows[0]) });
+  });
 
-alertsRouter.delete('/alerts/rules/:id', requireRole('admin'), validate(idParams, 'params'), async (req, res) => {
-  const { rowCount } = await appQuery('DELETE FROM alert_rules WHERE id = $1', [req.valid.params.id]);
-  if (!rowCount) return res.status(404).json({ error: 'Rule not found' });
-  res.status(204).end();
-});
+  alertsRouter.patch(
+    '/alerts/rules/:id',
+    requireRole('admin'),
+    validate(idParams, 'params'),
+    validate(updateRuleSchema),
+    async (req, res) => {
+      // Column names come from the fixed COLUMN map, values are bind parameters
+      const entries = Object.entries(req.valid.body);
+      const sets = entries.map(([key], i) => `${COLUMN[key]} = $${i + 2}`);
+      const { rows } = await appQuery(
+        `UPDATE alert_rules SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`,
+        [req.valid.params.id, ...entries.map(([, value]) => value)],
+      );
+      if (!rows[0]) return res.status(404).json({ error: 'Rule not found' });
+      onChange();
+      res.json({ rule: toPublicRule(rows[0]) });
+    },
+  );
 
-alertsRouter.get('/alerts/events', validate(eventsQuery, 'query'), async (req, res) => {
-  res.json({ events: await listEvents(req.valid.query) });
-});
+  alertsRouter.delete('/alerts/rules/:id', requireRole('admin'), validate(idParams, 'params'), async (req, res) => {
+    const { rowCount } = await appQuery('DELETE FROM alert_rules WHERE id = $1', [req.valid.params.id]);
+    if (!rowCount) return res.status(404).json({ error: 'Rule not found' });
+    onChange();
+    res.status(204).end();
+  });
+
+  alertsRouter.get('/alerts/events', validate(eventsQuery, 'query'), async (req, res) => {
+    res.json({ events: await listEvents(req.valid.query) });
+  });
+
+  return alertsRouter;
+}
