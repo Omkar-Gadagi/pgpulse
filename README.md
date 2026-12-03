@@ -19,6 +19,7 @@ When an app slows down, the cause is very often the database: one expensive quer
 - **Activity & Locks.** Live sessions and a blocking tree showing who holds a lock and who is waiting behind it.
 - **Tables & Indexes.** Disk usage treemap and automatic findings: missing indexes, unused indexes, dead-row build-up, tables never analyzed.
 - **Alerts.** Threshold rules checked on the server every 10 seconds, even when nobody is watching, with history and live notifications.
+- **Command palette and CSV export.** Press Ctrl+K to jump to any page, table or query; download queries, tables and indexes as CSV.
 - **Login and roles.** Admins manage users and alert rules; viewers can see everything but change nothing.
 - **Safe by design.** pgPulse never writes to the database it monitors.
 
@@ -66,7 +67,7 @@ npm test                    # server unit tests + web component tests
 npm run test:integration    # API tests against the real database
 ```
 
-The server has 64 tests and the web app 28. GitHub Actions runs all of them on every push, against a real PostgreSQL 16, and builds both Docker images.
+The server has 79 tests and the web app 58. GitHub Actions runs all of them on every push, against a real PostgreSQL 16, and builds both Docker images.
 
 ## Architecture
 
@@ -88,8 +89,8 @@ The server has 64 tests and the web app 28. GitHub Actions runs all of them on e
 ## Security
 
 - Passwords hashed with scrypt.
-- Server-side sessions in an httpOnly, SameSite cookie.
-- Role checks on every write, plus login rate limiting.
+- Server-side sessions in an httpOnly, SameSite cookie; ending one also closes its live connection.
+- Role checks on every write, plus login rate limiting per account and per IP address.
 - CSRF protection (an Origin check on writes and on the WebSocket).
 - Input validation on every request, and SQL that only uses bind parameters and whitelists.
 - A strict Content-Security-Policy and other security headers.

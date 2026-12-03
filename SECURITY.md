@@ -12,9 +12,9 @@ answer within a few days.
 | Asset | How |
 |---|---|
 | The monitored database | Connects as a `pg_monitor` role that can read statistics but no table data; read-only sessions (role setting **and** pool option); 5 s statement timeout; at most 5 connections. pgPulse never writes to it. |
-| Accounts | scrypt password hashes with random salts; constant-time comparison; same work for unknown emails; minimum 12 characters; login rate limit per IP + email. |
-| Sessions | 256-bit random token in an httpOnly, SameSite=Lax cookie (Secure with `COOKIE_SECURE=true`); only its SHA-256 is stored; revocable (logout, user removal, password change). |
-| Admin actions | Server-side role checks (`admin` vs `viewer`) on every write; guard rails so the last admin can't be removed or demoted. |
+| Accounts | scrypt password hashes with random salts; constant-time comparison; same work for unknown emails; minimum 12 characters; login rate limits per IP + email and per IP (password spraying). |
+| Sessions | 256-bit random token in an httpOnly, SameSite=Lax cookie (Secure with `COOKIE_SECURE=true`); only its SHA-256 is stored; revocable (logout, user removal, password change), which also disconnects that session's live WebSocket. |
+| Admin actions | Server-side role checks (`admin` vs `viewer`) on every write; guard rails so the last admin can't be removed or demoted, even by simultaneous requests. |
 | The browser | Strict CSP on UI and API, `X-Frame-Options: DENY` / `frame-ancestors 'none'`, `nosniff`, no inline scripts, same-site redirects only after login. |
 | Requests | CSRF Origin check on every write and on the WebSocket handshake; zod validation; 10 kB body limit; SQL via bind parameters and whitelists only. |
 
@@ -38,3 +38,4 @@ The defaults are for a **local demo**. Before exposing pgPulse to a network:
 - **Alert notifications.** They are delivered in the UI only (toast, bell, history). There's no email, Slack or webhook delivery yet.
 - **Login brute-force limit.** It's held in memory per server process. Run one API instance, or put a shared rate limiter in front of it.
 - **Query text on the Queries page.** pgPulse shows normalised statement text from `pg_stat_statements`. Literal values are replaced with `$1`, `$2`…, but table and column names are visible to every logged-in user.
+- **Query text on the Activity page.** This is the live text from `pg_stat_activity`, so it **does** contain literal values (an email in a `WHERE`, for example) unless your app uses bind parameters. Give accounts only to people who may see that.
