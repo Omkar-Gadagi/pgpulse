@@ -1,7 +1,10 @@
 // GET /api/queries?sort=total_time&limit=50&search=orders
 // GET /api/queries/:queryId
+// POST /api/queries/:queryId/analyze   (only with PLANWISE_URL)
 // Input is validated here; queries.js only ever receives safe values.
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { config } from '../config.js';
 import {
   SORTS,
   DEFAULT_SORT,
@@ -11,6 +14,7 @@ import {
   getQuery,
 } from '../collectors/queries.js';
 import { describeError } from '../lib/errors.js';
+import { PlanWiseError, analyzeWithPlanWise } from '../lib/planwise.js';
 
 const MAX_SEARCH_LENGTH = 200;
 // pg_stat_statements queryid is a signed 64-bit integer
@@ -70,8 +74,43 @@ queriesRouter.get('/queries/:queryId', async (req, res) => {
   try {
     const query = await getQuery(queryId);
     if (!query) return res.status(404).json({ error: 'Query not found' });
-    res.json(query);
+    // The UI shows the PlanWise panel only where it is configured
+    res.json({ ...query, planwiseEnabled: Boolean(config.planwiseUrl) });
   } catch (err) {
     unavailable(res, err);
+  }
+});
+
+// The client sends only a query id. The SQL always comes from pg_stat_statements, so this
+// cannot be used to send arbitrary SQL to PlanWise with pgPulse's key.
+const analyzeLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 20,
+  keyGenerator: (req) => `user:${req.user.id}`, // requireAuth has already run
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many analyses, try again in a minute' },
+});
+
+queriesRouter.post('/queries/:queryId/analyze', analyzeLimit, async (req, res) => {
+  if (!config.planwiseUrl) return res.status(404).json({ error: 'PlanWise is not configured' });
+  const { queryId } = req.params;
+  if (!QUERY_ID_PATTERN.test(queryId) || !fitsInBigint(queryId)) {
+    return res.status(400).json({ error: 'queryId must be a 64-bit integer' });
+  }
+
+  let query;
+  try {
+    query = await getQuery(queryId);
+  } catch (err) {
+    return unavailable(res, err);
+  }
+  if (!query) return res.status(404).json({ error: 'Query not found' });
+
+  try {
+    res.json(await analyzeWithPlanWise(query.query));
+  } catch (err) {
+    if (!(err instanceof PlanWiseError)) throw err;
+    res.status(err.status).json({ error: err.message });
   }
 });

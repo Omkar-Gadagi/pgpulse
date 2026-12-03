@@ -8,7 +8,7 @@
 // can never overwrite a newer one.
 import { useEffect, useState } from 'react'
 import { api, ApiError, errorMessage } from '@/lib/api'
-import type { QueryList, QuerySort, QueryStats } from '@/lib/types'
+import type { QueryDetail, QueryList, QuerySort } from '@/lib/types'
 
 type AsyncState<T> =
   | { status: 'loading'; data: T | null; error: null }
@@ -46,7 +46,7 @@ export function useQueryList(params: {
   return state
 }
 
-export type DetailState = AsyncState<QueryStats> | { status: 'not-found'; data: null; error: string }
+export type DetailState = AsyncState<QueryDetail> | { status: 'not-found'; data: null; error: string }
 
 export function useQueryDetail(queryId: string | null, refreshKey = 0): DetailState | null {
   const [state, setState] = useState<DetailState | null>(null)

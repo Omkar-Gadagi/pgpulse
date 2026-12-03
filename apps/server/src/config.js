@@ -58,6 +58,11 @@ export const config = Object.freeze({
   sampleIntervalMs: integer('SAMPLE_INTERVAL_MS', 60000),
   alertIntervalMs: integer('ALERT_INTERVAL_MS', 10000),
 
+  // ── PlanWise (optional): "Why is this slow?" in the query drawer ──
+  planwiseUrl: (process.env.PLANWISE_URL || '').trim().replace(/\/+$/, ''),
+  planwiseApiKey: process.env.PLANWISE_API_KEY || '',
+  planwiseTimeoutMs: integer('PLANWISE_TIMEOUT_MS', 10000),
+
   // ── Authentication ──
   /** Created as the first admin when the users table is empty. */
   adminEmail: process.env.ADMIN_EMAIL || '',

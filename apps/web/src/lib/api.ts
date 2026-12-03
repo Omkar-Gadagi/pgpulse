@@ -14,9 +14,10 @@ import type {
   HistoryRange,
   InstanceSettings,
   MetricsHistory,
+  PlanAnalysis,
+  QueryDetail,
   QueryList,
   QuerySort,
-  QueryStats,
   Role,
   TablesReport,
   User,
@@ -130,7 +131,10 @@ export const api = {
   },
 
   query: (queryId: string, signal?: AbortSignal) =>
-    get<QueryStats>(`/api/queries/${encodeURIComponent(queryId)}`, signal),
+    get<QueryDetail>(`/api/queries/${encodeURIComponent(queryId)}`, signal),
+
+  analyzeQuery: (queryId: string, signal?: AbortSignal) =>
+    request<PlanAnalysis>('POST', `/api/queries/${encodeURIComponent(queryId)}/analyze`, undefined, signal),
 
   activity: (signal?: AbortSignal) => get<Activity>('/api/activity', signal),
 

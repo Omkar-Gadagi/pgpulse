@@ -56,6 +56,27 @@ export interface QueryStats {
   percentOfTotal: number
 }
 
+/** GET /api/queries/:id */
+export interface QueryDetail extends QueryStats {
+  /** the server has a PlanWise instance to ask "why is this slow?" */
+  planwiseEnabled: boolean
+}
+
+/** POST /api/queries/:id/analyze */
+export interface PlanAnalysis {
+  genericPlan: boolean
+  totalCost: number | null
+  totalFindings: number
+  findings: {
+    ruleId: string
+    severity: FindingSeverity
+    title: string
+    message: string
+    suggestion: string
+    sqlSuggestion: string | null
+  }[]
+}
+
 export interface QueryList {
   sort: QuerySort
   limit: number

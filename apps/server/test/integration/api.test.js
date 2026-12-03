@@ -4,12 +4,28 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import request from 'supertest';
 
 // Must be set before the app (and its config) is imported
 process.env.NODE_ENV = 'test';
 process.env.LOGIN_RATE_LIMIT ??= '5';
 process.env.CORS_ORIGIN ??= 'http://localhost:5173';
+
+// A stand-in for PlanWise that records what pgPulse sends it
+const planwiseCalls = [];
+const planwise = createServer((req, res) => {
+  let body = '';
+  req.on('data', (chunk) => (body += chunk));
+  req.on('end', () => {
+    planwiseCalls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) });
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ summary: { generic_plan: true, total_cost: 1 }, findings: [] }));
+  });
+});
+await new Promise((resolve) => planwise.listen(0, '127.0.0.1', resolve));
+process.env.PLANWISE_URL = `http://127.0.0.1:${planwise.address().port}`;
+process.env.PLANWISE_API_KEY = 'pw_integration';
 
 const { createApp } = await import('../../src/app.js');
 const { migrateAppDb } = await import('../../src/db/migrate.js');
@@ -44,6 +60,7 @@ after(async () => {
   await appQuery("DELETE FROM alert_rules WHERE name LIKE $1", [`it-${run}%`]);
   await appQuery("DELETE FROM users WHERE email LIKE $1", [`%-${run}@test.local`]);
   await Promise.all([appPool.end(), targetPool.end()]);
+  planwise.close();
 });
 
 describe('public endpoints', () => {
@@ -230,6 +247,36 @@ describe('monitoring endpoints', () => {
     assert.equal(res.status, 200);
     assert.ok(Array.isArray(res.body.queries));
     for (const q of res.body.queries) assert.equal(typeof q.percentOfTotal, 'number');
+  });
+
+  test('analyze sends the recorded SQL to PlanWise, never SQL from the client', async () => {
+    const list = await request(app).get('/api/queries?limit=1').set('Cookie', viewerCookie);
+    const { queryId, query } = list.body.queries[0];
+    const detail = await request(app).get(`/api/queries/${queryId}`).set('Cookie', viewerCookie);
+    assert.equal(detail.body.planwiseEnabled, true);
+
+    const res = await request(app)
+      .post(`/api/queries/${queryId}/analyze`)
+      .set('Cookie', viewerCookie)
+      .send({ sql: 'SELECT evil()' });
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.findings, []);
+    assert.deepEqual(planwiseCalls.at(-1), {
+      url: '/api/v1/explain',
+      auth: 'Bearer pw_integration',
+      body: { sql: query, analyze: false },
+    });
+  });
+
+  test('analyze requires a session, the right origin and a valid id', async () => {
+    const before = planwiseCalls.length;
+    const post = (id) => request(app).post(`/api/queries/${id}/analyze`);
+    assert.equal((await post('1')).status, 401);
+    assert.equal((await post('1').set('Cookie', viewerCookie).set('Origin', 'https://evil.example')).status, 403);
+    assert.equal((await post('abc').set('Cookie', viewerCookie)).status, 400);
+    assert.equal((await post('1').set('Cookie', viewerCookie)).status, 404);
+    assert.equal(planwiseCalls.length, before);
   });
 
   test('activity returns sessions with blocking info', async () => {

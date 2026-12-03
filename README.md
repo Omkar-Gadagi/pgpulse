@@ -59,6 +59,10 @@ npm run dev:server                      # API on http://localhost:4000
 npm run dev:web                         # UI on http://localhost:5173
 ```
 
+### Why is this query slow? (optional)
+
+pgPulse shows *which* queries are slow. Its companion [PlanWise](https://github.com/Omkar-Gadagi/PlanWise) explains *why* and suggests a fix. Set `PLANWISE_URL` (and `PLANWISE_API_KEY`) in `.env` and the query drawer gets an **Analyze with PlanWise** button. The query is only planned, never run again. Setup for running both: [PlanWise docs/PGPULSE.md](https://github.com/Omkar-Gadagi/PlanWise/blob/main/docs/PGPULSE.md).
+
 ### Tests
 
 ```bash

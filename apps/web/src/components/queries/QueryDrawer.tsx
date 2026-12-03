@@ -10,6 +10,7 @@ import { formatInteger, formatMs, formatPercent, formatRatio } from '@/lib/forma
 import { cacheHitStatus } from '@/lib/thresholds'
 import { cn } from '@/lib/utils'
 import { FormattedSql } from './FormattedSql'
+import { PlanWisePanel } from './PlanWisePanel'
 
 interface QueryDrawerProps {
   queryId: string | null
@@ -81,6 +82,8 @@ export function QueryDrawer({ queryId, onClose, refreshKey, returnFocusTo }: Que
               <section aria-label="SQL">
                 <FormattedSql sql={q.query} />
               </section>
+
+              {q.planwiseEnabled && <PlanWisePanel key={q.queryId} queryId={q.queryId} />}
 
               <section aria-label="Statistics">
                 <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
