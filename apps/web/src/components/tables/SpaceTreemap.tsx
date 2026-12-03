@@ -16,11 +16,13 @@ interface SpaceTreemapProps {
   onSelect: (relid: string) => void
 }
 
+// Tinted glass: the palette hues at part strength, so the white table names on
+// top stay readable
 const COLORS = {
-  heap: palette.accent,
-  index: palette.violet,
-  unusedIndex: palette.critical,
-  other: '#4b5565',
+  heap: 'rgba(88,189,245,0.42)', // palette.accent
+  index: 'rgba(178,157,245,0.5)', // palette.violet
+  unusedIndex: 'rgba(251,132,132,0.62)', // palette.critical
+  other: 'rgba(148,163,184,0.3)',
 }
 
 interface BoxCustom {

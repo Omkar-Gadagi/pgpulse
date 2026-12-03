@@ -20,7 +20,7 @@ export function LiveDot({ state }: { state: ConnectionState }) {
         )}
         <span className={cn('relative inline-flex size-2.5 rounded-full', dot)} />
       </span>
-      <span className="font-medium">{label}</span>
+      <span className="sr-only font-medium sm:not-sr-only">{label}</span>
     </span>
   )
 }

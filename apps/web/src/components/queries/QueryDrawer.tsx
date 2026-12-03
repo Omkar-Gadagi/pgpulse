@@ -21,7 +21,7 @@ interface QueryDrawerProps {
 
 function Stat({ label, value, className }: { label: string; value: ReactNode; className?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+    <div className="rounded-xl border border-border bg-card px-3 py-2.5">
       <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className={cn('tabular mt-1 text-base font-semibold', className)}>{value}</dd>
     </div>

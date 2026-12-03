@@ -6,17 +6,21 @@
 //   logout()      POST /api/auth/logout, disconnect the socket
 //   any 401       (session expired / revoked) → back to anonymous
 //
-// The socket only connects while authenticated, because the server rejects
-// unauthenticated handshakes anyway.
+// Only a 401 means "not logged in". If the server or its database is down we
+// don't know, so we say so and keep asking, instead of showing a login form to
+// someone whose session is perfectly valid.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api, ApiError, UNAUTHORIZED_EVENT } from '@/lib/api'
+import { api, ApiError, errorMessage, UNAUTHORIZED_EVENT } from '@/lib/api'
 import { socket } from '@/lib/socket'
 import type { User } from '@/lib/types'
 import { AuthContext, type AuthState, type AuthStatus } from './authContext'
 
+const RETRY_MS = 3000
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUser] = useState<User | null>(null)
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(null)
 
   const becomeAnonymous = useCallback(() => {
     socket.disconnect()
@@ -24,43 +28,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('anonymous')
   }, [])
 
-  // Initial session check
+  // Initial session check, retried until the server gives a real answer
   useEffect(() => {
     const controller = new AbortController()
-    api
-      .me(controller.signal)
-      .then(({ user }) => {
-        setUser(user)
-        setStatus('authenticated')
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        // 401 = no session; network error = server down: both mean "show login"
-        if (err instanceof ApiError || err instanceof Error) becomeAnonymous()
-      })
-    return () => controller.abort()
+    let retry: number | undefined
+    const check = () =>
+      api
+        .me(controller.signal)
+        .then(({ user }) => {
+          setUser(user)
+          setStatus('authenticated')
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return
+          if (err instanceof ApiError && err.status === 401) return becomeAnonymous()
+          setUnavailableReason(errorMessage(err))
+          setStatus((prev) => (prev === 'loading' ? 'unavailable' : prev))
+          retry = window.setTimeout(check, RETRY_MS)
+        })
+    check()
+    return () => {
+      controller.abort()
+      window.clearTimeout(retry)
+    }
   }, [becomeAnonymous])
 
-  // Connect the live socket only while logged in
+  // The live socket exists only while logged in
   useEffect(() => {
-    if (status === 'authenticated') socket.connect()
-    return () => {
-      if (status === 'authenticated') socket.disconnect()
-    }
-  }, [status])
+    if (status !== 'authenticated') return
+    let retry: number | undefined
 
-  // Any API call answering 401, or the socket being refused, ends the session
-  useEffect(() => {
-    const onUnauthorized = () => becomeAnonymous()
-    const onSocketError = (err: Error) => {
-      if (err.message === 'unauthorized') becomeAnonymous()
+    // Socket.IO reconnects by itself after network trouble, but NOT when the
+    // server refused the handshake (e.g. its database was restarting) or closed
+    // the connection on purpose. Those need a new connect() from us.
+    const onConnectError = (err: Error) => {
+      if (err.message === 'unauthorized') return becomeAnonymous()
+      if (!socket.active) retry = window.setTimeout(() => socket.connect(), RETRY_MS)
     }
-    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-    socket.on('connect_error', onSocketError)
+    const onDisconnect = (reason: string) => {
+      // The server ends sockets whose session ended; reconnecting finds out:
+      // refused as "unauthorized" → login page, otherwise we're live again
+      if (reason === 'io server disconnect') socket.connect()
+    }
+
+    socket.on('connect_error', onConnectError)
+    socket.on('disconnect', onDisconnect)
+    socket.connect()
     return () => {
-      window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-      socket.off('connect_error', onSocketError)
+      window.clearTimeout(retry)
+      socket.off('connect_error', onConnectError)
+      socket.off('disconnect', onDisconnect)
+      socket.disconnect()
     }
+  }, [status, becomeAnonymous])
+
+  // Any API call answering 401 ends the session
+  useEffect(() => {
+    window.addEventListener(UNAUTHORIZED_EVENT, becomeAnonymous)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, becomeAnonymous)
   }, [becomeAnonymous])
 
   const login = useCallback(async (email: string, password: string) => {
@@ -73,14 +98,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await api.logout()
+    } catch {
+      // The server clears the cookie even when its database is down; either way
+      // this browser is signed out
     } finally {
       becomeAnonymous()
     }
   }, [becomeAnonymous])
 
   const value: AuthState = useMemo(
-    () => ({ status, user, isAdmin: user?.role === 'admin', login, logout }),
-    [status, user, login, logout],
+    () => ({ status, user, isAdmin: user?.role === 'admin', unavailableReason, login, logout }),
+    [status, user, unavailableReason, login, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

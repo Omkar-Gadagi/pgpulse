@@ -3,7 +3,7 @@
 // Data: GET /api/tables (refreshed every 30s). URL: ?table=<relid> opens the drawer.
 import { useCallback, useRef, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { Database, HardDrive, ListX, RefreshCw, Skull, Table2, TriangleAlert } from 'lucide-react'
+import { Database, Download, HardDrive, ListX, RefreshCw, Skull, Table2, TriangleAlert } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -14,21 +14,26 @@ import { SpaceTreemap } from '@/components/tables/SpaceTreemap'
 import { SortableTable, type Column } from '@/components/tables/SortableTable'
 import { TableDrawer } from '@/components/tables/TableDrawer'
 import { useTables } from '@/hooks/useTables'
+import { downloadCsv, type CsvColumn } from '@/lib/csv'
 import { formatBytes, formatInteger, formatRatio, formatSince } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { IndexStats, TableStats } from '@/lib/types'
 
-function Section({ title, description, children, className }: {
+function Section({ title, description, action, children, className }: {
   title: string
   description?: string
+  action?: ReactNode
   children: ReactNode
   className?: string
 }) {
   return (
     <Card className={cn('gap-3 px-4 py-4', className)}>
-      <div>
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        </div>
+        {action}
       </div>
       {children}
     </Card>
@@ -118,6 +123,43 @@ const INDEX_COLUMNS: Column<IndexStats>[] = [
   },
 ]
 
+/** Raw numbers (bytes, 0–1 ratios) and ISO times, so a spreadsheet can work with them. */
+const TABLES_CSV: CsvColumn<TableStats>[] = [
+  { header: 'schema', value: (t) => t.schema },
+  { header: 'table', value: (t) => t.name },
+  { header: 'total_bytes', value: (t) => t.totalBytes },
+  { header: 'table_bytes', value: (t) => t.tableBytes },
+  { header: 'index_bytes', value: (t) => t.indexBytes },
+  { header: 'live_rows', value: (t) => t.liveRows },
+  { header: 'dead_rows', value: (t) => t.deadRows },
+  { header: 'dead_ratio', value: (t) => t.deadRatio },
+  { header: 'seq_scans', value: (t) => t.seqScans },
+  { header: 'index_scans', value: (t) => t.idxScans },
+  { header: 'last_vacuum', value: (t) => t.lastVacuum },
+  { header: 'last_analyze', value: (t) => t.lastAnalyze },
+]
+
+const INDEXES_CSV: CsvColumn<IndexStats>[] = [
+  { header: 'schema', value: (i) => i.schema },
+  { header: 'table', value: (i) => i.table },
+  { header: 'index', value: (i) => i.name },
+  { header: 'bytes', value: (i) => i.bytes },
+  { header: 'scans', value: (i) => i.scans },
+  { header: 'last_used', value: (i) => i.lastScan },
+  { header: 'unused', value: (i) => i.unused },
+  { header: 'primary_key', value: (i) => i.isPrimary },
+  { header: 'unique', value: (i) => i.isUnique },
+  { header: 'definition', value: (i) => i.definition },
+]
+
+function ExportButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled: boolean }) {
+  return (
+    <Button variant="outline" size="sm" onClick={onClick} disabled={disabled} aria-label={label}>
+      <Download aria-hidden /> CSV
+    </Button>
+  )
+}
+
 export default function Tables() {
   const { data, error, loading, refresh } = useTables()
   const [params, setParams] = useSearchParams()
@@ -192,7 +234,7 @@ export default function Tables() {
           </p>
         )}
 
-        <section aria-label="Storage summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <section aria-label="Storage summary" className="grid grid-cols-2 gap-3 max-lg:*:last:col-span-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
           <KpiCard label="Tables" icon={Table2} value={summary?.tables ?? null} format={formatInteger} hint={summary ? `${summary.indexes} indexes` : undefined} loading={first} />
           <KpiCard label="Total size" icon={Database} value={summary?.totalBytes ?? null} format={formatBytes} hint="tables + indexes + TOAST" loading={first} />
           <KpiCard
@@ -228,7 +270,17 @@ export default function Tables() {
           </Section>
         </div>
 
-        <Section title="Tables" description="Click a column to sort. Enter on a row for details.">
+        <Section
+          title="Tables"
+          description="Click a column to sort. Enter on a row for details."
+          action={
+            <ExportButton
+              label="Export tables as CSV"
+              disabled={!data?.tables.length}
+              onClick={() => data && downloadCsv('pgpulse-tables', data.tables, TABLES_CSV)}
+            />
+          }
+        >
           {first || !data ? (
             <Skeleton className="h-48 w-full" />
           ) : (
@@ -245,7 +297,17 @@ export default function Tables() {
           )}
         </Section>
 
-        <Section title="Indexes" description="Primary keys and unique indexes enforce constraints, so they're never counted as unused.">
+        <Section
+          title="Indexes"
+          description="Primary keys and unique indexes enforce constraints, so they're never counted as unused."
+          action={
+            <ExportButton
+              label="Export indexes as CSV"
+              disabled={!data?.indexes.length}
+              onClick={() => data && downloadCsv('pgpulse-indexes', data.indexes, INDEXES_CSV)}
+            />
+          }
+        >
           {first || !data ? (
             <Skeleton className="h-40 w-full" />
           ) : (

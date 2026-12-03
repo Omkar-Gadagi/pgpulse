@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useSocket, useSocketEvent } from '@/hooks/useSocket'
+import { formatDuration } from '@/lib/format'
 import type { AlertEvent } from '@/lib/types'
 import { AlertsContext, type AlertsState } from './alertsContext'
 
@@ -35,11 +36,23 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       show(event.ruleName ?? 'Alert firing', { description: event.message, duration: 10_000 })
     } else {
       setFiring((prev) => prev.filter((e) => e.id !== event.id))
-      toast.success(`Resolved: ${event.ruleName ?? 'alert'}`, { description: event.message, duration: 5_000 })
+      // event.message is the reading that FIRED it, which would read as still true
+      const lasted = event.resolvedAt ? (Date.parse(event.resolvedAt) - Date.parse(event.startedAt)) / 1000 : null
+      toast.success(`Resolved: ${event.ruleName ?? 'alert'}`, {
+        description: lasted === null ? undefined : `Back to normal after ${formatDuration(lasted)}`,
+        duration: 5_000,
+      })
     }
   })
 
   const refresh = useCallback(() => setReloadToken((n) => n + 1), [])
+
+  // Someone changed the rules. Deleting a rule deletes its alerts too, so the
+  // bell must be recounted or it would show an alert that no longer exists.
+  useSocketEvent('alerts:changed', () => {
+    setVersion((v) => v + 1)
+    refresh()
+  })
   const value: AlertsState = useMemo(() => ({ firing, version, refresh }), [firing, version, refresh])
 
   return <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>

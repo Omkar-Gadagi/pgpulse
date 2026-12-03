@@ -8,7 +8,8 @@
 
 /*
  * pgPulse theme
- * - Dark by default (<html class="dark">), slightly blue-tinted neutrals.
+ * - Dark by default (<html class="dark">): ink navy with a soft aurora, and
+ *   translucent "glass" surfaces on top (see the glass utilities below).
  * - ONE accent colour (--primary, a calm blue), used for focus rings, the
  *   active nav item and the main chart series.
  * - Status colours: --success (healthy), --warning (amber), --critical (red).
@@ -90,7 +91,7 @@
   --chart-3: oklch(0.7 0.16 70);
   --chart-4: oklch(0.6 0.15 300);
   --chart-5: oklch(0.58 0.22 25);
-  --radius: 0.625rem;
+  --radius: 0.7rem;
   --sidebar: oklch(0.97 0.004 250);
   --sidebar-foreground: oklch(0.2 0.01 250);
   --sidebar-primary: oklch(0.55 0.16 245);
@@ -102,44 +103,114 @@
 }
 
 .dark {
-  --background: oklch(0.16 0.012 255);
-  --foreground: oklch(0.96 0.005 250);
-  --card: oklch(0.2 0.014 255);
-  --card-foreground: oklch(0.96 0.005 250);
-  --popover: oklch(0.21 0.014 255);
-  --popover-foreground: oklch(0.96 0.005 250);
+  --background: oklch(0.15 0.028 264);
+  --foreground: oklch(0.97 0.006 250);
+  /* Cards are a thin veil of white over the aurora, not a solid colour */
+  --card: oklch(0.96 0.02 255 / 5%);
+  --card-foreground: oklch(0.97 0.006 250);
+  /* Overlays sit on top of text, so they're much less see-through */
+  --popover: oklch(0.215 0.032 264 / 82%);
+  --popover-foreground: oklch(0.97 0.006 250);
   /* the single accent colour */
-  --primary: oklch(0.72 0.14 240);
-  --primary-foreground: oklch(0.16 0.02 255);
-  --secondary: oklch(0.26 0.015 255);
-  --secondary-foreground: oklch(0.96 0.005 250);
-  --muted: oklch(0.25 0.014 255);
-  /* ≥ 4.5:1 contrast against --background and --card for body text */
-  --muted-foreground: oklch(0.72 0.015 250);
-  --accent: oklch(0.27 0.02 255);
-  --accent-foreground: oklch(0.96 0.005 250);
-  --destructive: oklch(0.7 0.19 22);
+  --primary: oklch(0.76 0.13 235);
+  --primary-foreground: oklch(0.17 0.035 260);
+  --secondary: oklch(1 0 0 / 9%);
+  --secondary-foreground: oklch(0.97 0.006 250);
+  --muted: oklch(1 0 0 / 7%);
+  /* ≥ 4.5:1 contrast on the lightest part of the aurora */
+  --muted-foreground: oklch(0.77 0.022 255);
+  --accent: oklch(1 0 0 / 9%);
+  --accent-foreground: oklch(0.97 0.006 250);
+  --destructive: oklch(0.74 0.16 20);
   --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.72 0.14 240);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.76 0.13 235);
   /* status colours */
-  --success: oklch(0.76 0.16 155);
-  --warning: oklch(0.82 0.15 80);
-  --critical: oklch(0.7 0.19 22);
+  --success: oklch(0.8 0.15 160);
+  --warning: oklch(0.84 0.14 82);
+  --critical: oklch(0.74 0.16 20);
   /* chart palette: accent first, then distinguishable hues */
-  --chart-1: oklch(0.72 0.14 240);
-  --chart-2: oklch(0.76 0.16 155);
-  --chart-3: oklch(0.82 0.15 80);
-  --chart-4: oklch(0.7 0.15 300);
-  --chart-5: oklch(0.7 0.19 22);
-  --sidebar: oklch(0.18 0.013 255);
-  --sidebar-foreground: oklch(0.9 0.008 250);
-  --sidebar-primary: oklch(0.72 0.14 240);
-  --sidebar-primary-foreground: oklch(0.16 0.02 255);
-  --sidebar-accent: oklch(0.25 0.02 255);
-  --sidebar-accent-foreground: oklch(0.96 0.005 250);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.72 0.14 240);
+  --chart-1: oklch(0.76 0.13 235);
+  --chart-2: oklch(0.8 0.15 160);
+  --chart-3: oklch(0.84 0.14 82);
+  --chart-4: oklch(0.74 0.13 295);
+  --chart-5: oklch(0.74 0.16 20);
+  --sidebar: oklch(0.2 0.03 264 / 55%);
+  --sidebar-foreground: oklch(0.92 0.01 250);
+  --sidebar-primary: oklch(0.76 0.13 235);
+  --sidebar-primary-foreground: oklch(0.17 0.035 260);
+  --sidebar-accent: oklch(1 0 0 / 9%);
+  --sidebar-accent-foreground: oklch(0.98 0.005 250);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.76 0.13 235);
+  --aurora:
+    radial-gradient(60vw 70vh at 5% -5%, oklch(0.58 0.15 245 / 42%), transparent 72%),
+    radial-gradient(50vw 70vh at 103% 12%, oklch(0.62 0.11 190 / 32%), transparent 72%),
+    radial-gradient(70vw 70vh at 68% 110%, oklch(0.5 0.17 292 / 38%), transparent 72%),
+    radial-gradient(50vw 50vh at 15% 105%, oklch(0.5 0.13 255 / 26%), transparent 72%);
+}
+
+/*
+ * Glass
+ * Three surfaces, from quiet to loud:
+ *   glass         cards: translucent, hairline edge, a lit top edge. NO blur:
+ *                 only the smooth aurora is behind them, so blurring would
+ *                 change nothing and make live charts expensive to repaint.
+ *   glass-bar     sidebar and top bar: blurs the content scrolling underneath
+ *   glass-overlay menus, dialogs, drawers, toasts: blurred and nearly opaque,
+ *                 so text on top stays readable whatever is behind
+ */
+@utility glass {
+  background: linear-gradient(160deg, oklch(1 0 0 / 4.5%), transparent 45%), var(--card);
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 9%),
+    0 14px 36px -20px oklch(0.06 0.03 264 / 75%);
+}
+@utility glass-bar {
+  background: linear-gradient(160deg, oklch(1 0 0 / 5%), transparent 50%), var(--sidebar);
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 11%),
+    0 14px 36px -20px oklch(0.06 0.03 264 / 80%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+@utility glass-overlay {
+  background: linear-gradient(160deg, oklch(1 0 0 / 6%), transparent 40%), var(--popover);
+  border: 1px solid oklch(1 0 0 / 13%);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 13%),
+    0 28px 70px -20px oklch(0.04 0.03 264 / 90%);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+/*
+ * Strip behind the floating top bar: hides content before it can peek out above
+ * the bar. It repeats the page background (fixed, so both line up exactly) and
+ * fades out at the bottom, which makes the strip itself invisible.
+ */
+@utility topbar-fade {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--aurora);
+    background-color: var(--background);
+    background-attachment: fixed;
+    mask-image: linear-gradient(black 35%, transparent);
+  }
+}
+
+/* People who ask their OS for less transparency get solid surfaces. */
+@media (prefers-reduced-transparency: reduce) {
+  .dark {
+    --card: oklch(0.21 0.03 264);
+    --popover: oklch(0.235 0.032 264);
+    --sidebar: oklch(0.195 0.03 264);
+    --aurora: linear-gradient(transparent, transparent);
+  }
 }
 
 @layer base {
@@ -152,6 +223,15 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* The aurora: soft light behind the glass. Fixed and painted once. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--aurora);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -178,4 +258,36 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* The heartbeat line on the sign-in page draws itself once, then rests. */
+@keyframes pulse-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.pulse-line {
+  stroke-dasharray: 1;
+  animation: pulse-draw 2.2s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* Toasts (sonner) use the same overlay glass as menus and dialogs. */
+[data-sonner-toaster][data-sonner-theme="dark"] [data-sonner-toast][data-styled="true"] {
+  @apply glass-overlay text-popover-foreground;
+  border-radius: var(--radius-xl);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--muted-foreground);
+}
+[data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--success);
+}
+[data-sonner-toast][data-type="warning"] [data-icon] {
+  color: var(--warning);
+}
+[data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--critical);
 }

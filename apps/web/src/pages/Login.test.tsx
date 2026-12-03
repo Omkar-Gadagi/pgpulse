@@ -17,6 +17,7 @@ function renderLogin(auth: Partial<AuthState>, initialPath = '/login') {
     status: 'anonymous',
     user: null,
     isAdmin: false,
+    unavailableReason: null,
     login: vi.fn(),
     logout: vi.fn(),
     ...auth,

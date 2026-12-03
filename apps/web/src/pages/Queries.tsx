@@ -6,7 +6,7 @@
 // straight to one query.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { RefreshCw, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { Download, RefreshCw, Search, SearchX, TriangleAlert, X } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -18,8 +18,9 @@ import { QueryDrawer } from '@/components/queries/QueryDrawer'
 import { QueryPie } from '@/components/queries/QueryPie'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useQueryList } from '@/hooks/useQueries'
+import { downloadCsv, type CsvColumn } from '@/lib/csv'
 import { formatMs } from '@/lib/format'
-import type { QuerySort } from '@/lib/types'
+import type { QuerySort, QueryStats } from '@/lib/types'
 
 const LIMIT = 50
 const SORT_OPTIONS: { value: QuerySort; label: string }[] = [
@@ -27,6 +28,21 @@ const SORT_OPTIONS: { value: QuerySort; label: string }[] = [
   { value: 'mean_time', label: 'Mean time' },
   { value: 'calls', label: 'Calls' },
 ]
+
+/** Raw numbers (ms, 0–1 ratios), so a spreadsheet can sort and sum them. */
+const CSV_COLUMNS: CsvColumn<QueryStats>[] = [
+  { header: 'query_id', value: (q) => `id:${q.queryId}` }, // 64-bit: a bare number would lose digits in Excel
+  { header: 'calls', value: (q) => q.calls },
+  { header: 'total_ms', value: (q) => q.totalExecTimeMs },
+  { header: 'mean_ms', value: (q) => q.meanExecTimeMs },
+  { header: 'min_ms', value: (q) => q.minExecTimeMs },
+  { header: 'max_ms', value: (q) => q.maxExecTimeMs },
+  { header: 'percent_of_total', value: (q) => q.percentOfTotal },
+  { header: 'rows', value: (q) => q.rows },
+  { header: 'cache_hit_ratio', value: (q) => q.cacheHitRatio },
+  { header: 'query', value: (q) => q.query },
+]
+
 const isSort = (value: string | null): value is QuerySort => SORT_OPTIONS.some((o) => o.value === value)
 
 export default function Queries() {
@@ -58,10 +74,23 @@ export default function Queries() {
     [setParams],
   )
 
-  // Mirror the debounced search into the URL
+  // Mirror the debounced search into the URL…
+  const urlSearch = params.get('q') ?? ''
+  const writtenSearch = useRef(urlSearch)
   useEffect(() => {
-    if ((params.get('q') ?? '') !== search) updateParams({ q: search || null })
-  }, [search, params, updateParams])
+    if (search !== searchInput.trim()) return // still debouncing: `search` is the old text
+    if (writtenSearch.current === search) return
+    writtenSearch.current = search
+    updateParams({ q: search || null })
+  }, [search, searchInput, updateParams])
+
+  // …and follow the URL when it changes from outside (Back, or clicking
+  // "Queries" in the sidebar to start over), instead of writing the old text back
+  useEffect(() => {
+    if (urlSearch === writtenSearch.current) return
+    writtenSearch.current = urlSearch
+    setSearchInput(urlSearch)
+  }, [urlSearch])
 
   const list = useQueryList({ sort, search, limit: LIMIT, refreshKey })
   // The pie always shows the top 10 by TOTAL time, whatever the table is sorted by
@@ -125,6 +154,14 @@ export default function Queries() {
                 ))}
               </SelectContent>
             </Select>
+
+            <Button
+              variant="outline"
+              onClick={() => downloadCsv('pgpulse-queries', rows, CSV_COLUMNS)}
+              disabled={rows.length === 0}
+            >
+              <Download aria-hidden /> Export CSV
+            </Button>
 
             <Button
               variant="outline"

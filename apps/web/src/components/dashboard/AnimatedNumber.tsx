@@ -26,7 +26,10 @@ export function AnimatedNumber({ value, format, className }: AnimatedNumberProps
     const from = previous.current
     previous.current = value
 
-    if (value === null || from === null || reducedMotion || from === value) {
+    // Small counts jump: easing "3 blocked" down to 0 would contradict the list
+    // next to it for a moment, and there's nothing to see in three steps anyway
+    const smallStep = Number.isInteger(value) && Number.isInteger(from) && Math.abs(value! - from!) < 10
+    if (value === null || from === null || reducedMotion || smallStep) {
       node.textContent = format(value)
       return
     }
