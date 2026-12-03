@@ -35,5 +35,8 @@
     "nodejs",
     "socket-io",
     "highcharts"
-  ]
+  ],
+  "overrides": {
+    "ws": "^8.23.0"
+  }
 }
