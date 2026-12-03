@@ -4,13 +4,10 @@ import { Activity, Bell, Gauge, Lock, ScrollText, Settings, Table2 } from 'lucid
 export interface NavItem {
   label: string
   icon: LucideIcon
-  /** route path; absent for pages that don't exist yet */
-  to?: string
-  /** shown greyed-out with a "soon" tag */
-  soon?: boolean
+  to: string
 }
 
-// Single list used by both the desktop sidebar and the mobile drawer.
+// Single list used by the sidebar, the mobile drawer and the command palette.
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', icon: Gauge, to: '/' },
   { label: 'Queries', icon: ScrollText, to: '/queries' },

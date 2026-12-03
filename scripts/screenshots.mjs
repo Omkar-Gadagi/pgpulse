@@ -123,9 +123,14 @@ try {
   if (groupBy) await shoot('query-drawer', `/queries?queryId=${encodeURIComponent(groupBy.queryId)}`)
   await shoot('tables', '/tables')
 
-  // Activity: wait for the load generator's staged lock conflict
-  await waitFor('a blocking chain', async () => (await api('/api/activity', cookie)).summary.blocked >= 2, 90_000)
-  await shoot('activity', '/activity', 3500)
+  // Activity: wait for the load generator's staged lock conflict. It can end
+  // while the page loads, so retake the shot until the tree is really in it.
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await waitFor('a blocking chain', async () => (await api('/api/activity', cookie)).summary.blocked >= 2, 90_000)
+    await shoot('activity', '/activity', 3500)
+    const { result } = await send('Runtime.evaluate', { expression: "document.body.innerText.includes('No blocking right now')" })
+    if (!result.value) break
+  }
 
   // Alerts: ideally with something firing
   await waitFor('a firing alert', async () => (await api('/api/alerts/events?status=firing', cookie)).events.length > 0, 90_000)

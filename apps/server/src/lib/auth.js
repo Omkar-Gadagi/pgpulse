@@ -3,15 +3,25 @@
 // Session design: opaque random token in an httpOnly cookie; the database
 // keeps only its SHA-256 hash. Revoking = deleting the row, so logout and
 // "remove user" take effect immediately (unlike a stateless JWT).
+import { EventEmitter } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
-import { appQuery } from '../db/app.js';
+import { appPool, appQuery } from '../db/app.js';
 import { config } from '../config.js';
-import { getDummyHash, hashPassword, verifyPassword } from './password.js';
+import { MIN_PASSWORD_LENGTH, getDummyHash, hashPassword, verifyPassword } from './password.js';
 
 export const SESSION_COOKIE = 'pgpulse_session';
 export const ROLES = Object.freeze(['admin', 'viewer']);
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+export const hashToken = sha256;
+
+/**
+ * Emits 'revoked' ({ tokenHash } | { userId, exceptTokenHash }) whenever sessions
+ * are deleted, so open WebSockets can be closed too. A socket is only
+ * authenticated when it connects; without this a removed user would keep
+ * receiving live data for as long as the tab stays open.
+ */
+export const sessionEvents = new EventEmitter();
 
 /** Public shape of a user: never includes the password hash. */
 export function toPublicUser(row) {
@@ -55,9 +65,35 @@ export async function listUsers() {
   return rows.map(toPublicUser);
 }
 
-export async function countAdmins() {
-  const { rows } = await appQuery("SELECT count(*)::int AS n FROM users WHERE role = 'admin'");
-  return rows[0].n;
+/**
+ * Change or delete a user while guaranteeing at least one admin remains.
+ * All admin rows are locked first, so two requests demoting the last two admins
+ * run one after the other, and the second sees there's only one left.
+ * (Counting first and updating afterwards let both through: zero admins.)
+ *
+ * @param {(client) => Promise<any>} change
+ * @returns {Promise<{ outcome: 'ok'|'not_found'|'last_admin', result?: any }>}
+ */
+export async function changeUserKeepingAnAdmin(userId, { removesAdmin }, change) {
+  const client = await appPool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: admins } = await client.query("SELECT id FROM users WHERE role = 'admin' ORDER BY id FOR UPDATE");
+    const { rows } = await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const isAdmin = admins.some((a) => String(a.id) === String(userId));
+    let outcome = 'ok';
+    let result;
+    if (!rows[0]) outcome = 'not_found';
+    else if (removesAdmin && isAdmin && admins.length <= 1) outcome = 'last_admin';
+    else result = await change(client);
+    await client.query(outcome === 'ok' ? 'COMMIT' : 'ROLLBACK');
+    return { outcome, result };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /**
@@ -83,6 +119,10 @@ export async function ensureBootstrapAdmin(log = console) {
   if (rows[0].n > 0) return false;
   if (!config.adminEmail || !config.adminPassword) {
     log.warn('[auth] no users exist and ADMIN_EMAIL / ADMIN_PASSWORD are not set: nobody can log in');
+    return false;
+  }
+  if (config.adminPassword.length < MIN_PASSWORD_LENGTH) {
+    log.warn(`[auth] ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters: admin not created, nobody can log in`);
     return false;
   }
   await createUser({ email: config.adminEmail, password: config.adminPassword, role: 'admin' });
@@ -116,7 +156,9 @@ export async function userForToken(token) {
 
 export async function deleteSession(token) {
   if (!token) return;
-  await appQuery('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
+  const tokenHash = sha256(token);
+  await appQuery('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
+  sessionEvents.emit('revoked', { tokenHash });
 }
 
 /** Log a user out everywhere (password change, role change, removal). */
@@ -126,6 +168,16 @@ export async function deleteUserSessions(userId, exceptToken = null) {
   } else {
     await appQuery('DELETE FROM sessions WHERE user_id = $1', [userId]);
   }
+  sessionEvents.emit('revoked', { userId: String(userId), exceptTokenHash: exceptToken ? sha256(exceptToken) : null });
+}
+
+/** Which of these session hashes are still valid (not revoked, not expired)? */
+export async function validSessionHashes(hashes) {
+  const { rows } = await appQuery(
+    'SELECT token_hash FROM sessions WHERE token_hash = ANY($1) AND expires_at > now()',
+    [hashes],
+  );
+  return new Set(rows.map((r) => r.token_hash));
 }
 
 export async function pruneExpiredSessions() {

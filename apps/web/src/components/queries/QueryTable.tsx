@@ -52,7 +52,7 @@ export function QueryTable({ queries, sort, selectedId, onSelect, loading }: Que
   }
 
   return (
-    <Table aria-label="Slowest queries" aria-rowcount={loading ? undefined : queries.length + 1}>
+    <Table className="min-w-[46rem]" aria-label="Slowest queries" aria-rowcount={loading ? undefined : queries.length + 1}>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           {COLUMNS.map((col) => (

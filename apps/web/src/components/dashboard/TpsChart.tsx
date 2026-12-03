@@ -42,8 +42,8 @@ export function TpsChart({ getPoints, subscribeLive, windowMs }: MetricsFeed) {
           fillColor: {
             linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
             stops: [
-              [0, 'rgba(74,168,236,0.35)'],
-              [1, 'rgba(74,168,236,0)'],
+              [0, 'rgba(88,189,245,0.38)'],
+              [1, 'rgba(88,189,245,0)'],
             ],
           },
         },

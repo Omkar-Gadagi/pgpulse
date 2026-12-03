@@ -82,6 +82,7 @@ describe('public endpoints', () => {
     const res = await request(app).get('/api/health');
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
     assert.match(res.headers['content-security-policy'], /default-src 'none'/);
+    assert.equal(res.headers['cache-control'], 'no-store');
     assert.equal(res.headers['x-powered-by'], undefined);
   });
 });
@@ -199,6 +200,35 @@ describe('authorization', () => {
     assert.equal((await request(app).delete(`/api/users/${created.body.user.id}`).set('Cookie', adminCookie)).status, 204);
     assert.equal((await request(app).delete('/api/users/999999999').set('Cookie', adminCookie)).status, 404);
     assert.equal((await request(app).delete('/api/users/abc').set('Cookie', adminCookie)).status, 400);
+  });
+});
+
+describe('concurrent requests', () => {
+  const bodyFor = (n, role) => ({ email: `race${n}-${run}@test.local`, password: 'a-long-password-1', role });
+
+  test('creating the same user several times at once gives one 201 and clean 409s', async () => {
+    const results = await Promise.all(
+      [1, 2, 3].map(() => request(app).post('/api/users').set('Cookie', adminCookie).send(bodyFor('dup', 'viewer'))),
+    );
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409, 409]);
+  });
+
+  test('demoting every admin at once always leaves one', async () => {
+    // Keep the demo's real admins out of it: the guard counts ALL admins, so park them as viewers
+    const { rows: parked } = await appQuery("UPDATE users SET role = 'viewer' WHERE role = 'admin' AND email NOT LIKE $1 RETURNING id", [`%-${run}@test.local`]);
+    try {
+      for (const n of ['a', 'b']) await request(app).post('/api/users').set('Cookie', adminCookie).send(bodyFor(n, 'admin'));
+      const { rows: admins } = await appQuery("SELECT id FROM users WHERE role = 'admin'");
+      assert.ok(admins.length >= 3);
+      const statuses = await Promise.all(
+        admins.map(({ id }) => request(app).patch(`/api/users/${id}`).set('Cookie', adminCookie).send({ role: 'viewer' }).then((r) => r.status)),
+      );
+      const { rows } = await appQuery("SELECT count(*)::int AS n FROM users WHERE role = 'admin'");
+      assert.ok(rows[0].n >= 1, `no admin left (statuses ${statuses})`);
+      assert.ok(statuses.some((s) => s !== 200));
+    } finally {
+      await appQuery("UPDATE users SET role = 'admin' WHERE id = ANY($1) OR email = $2", [parked.map((p) => p.id), ADMIN.email]);
+    }
   });
 });
 

@@ -11,7 +11,9 @@ server {
   # Vite puts a content hash in asset filenames, so they can be cached forever.
   location /assets/ {
     include /etc/nginx/conf.d/security-headers.inc;
-    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    # No "always": it would also apply to 404s, and a browser that asked for a
+    # missing file once would remember "not found" for a year.
+    add_header Cache-Control "public, max-age=31536000, immutable";
     try_files $uri =404;
   }
 

@@ -1,7 +1,8 @@
 // Sign-in page. On success goes to ?next= (only same-app paths are allowed).
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
-import { Activity, LoaderCircle, LogIn } from 'lucide-react'
+import { LoaderCircle, LogIn } from 'lucide-react'
+import { BrandMark } from '@/components/layout/Sidebar'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -53,13 +54,30 @@ export default function Login() {
   }
 
   return (
-    <main className="grid min-h-svh place-items-center bg-background px-4">
-      <Card className="w-full max-w-sm gap-6 px-6 py-7">
+    <main className="relative grid min-h-svh place-items-center overflow-hidden px-4 py-10">
+      {/* A heartbeat running behind the glass */}
+      <svg
+        aria-hidden
+        viewBox="0 0 1200 200"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-x-0 top-1/2 h-72 w-full -translate-y-1/2 text-primary"
+      >
+        <path
+          className="pulse-line"
+          pathLength={1}
+          d="M0 100H200l22-26 22 26h44l14 18 30-104 34 158 22-72h424l22-26 22 26h44l14 18 30-104 34 158 22-72H1200"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.55"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </svg>
+      <Card className="relative w-full max-w-sm gap-6 rounded-3xl px-7 py-8 backdrop-blur-2xl">
         <div className="flex flex-col items-center gap-2 text-center">
-          <span className="grid size-10 place-items-center rounded-xl bg-primary/15 text-primary">
-            <Activity aria-hidden className="size-5" />
-          </span>
-          <h1 className="text-lg font-semibold">Sign in to pgPulse</h1>
+          <BrandMark className="mb-2 size-12 rounded-2xl" />
+          <h1 className="text-xl font-semibold tracking-tight">Sign in to pgPulse</h1>
           <p className="text-sm text-muted-foreground">PostgreSQL health and performance monitor</p>
         </div>
 
@@ -79,6 +97,7 @@ export default function Login() {
               autoComplete="username"
               required
               autoFocus
+              className="h-10"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -90,6 +109,7 @@ export default function Login() {
               type="password"
               autoComplete="current-password"
               required
+              className="h-10"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               aria-invalid={error ? true : undefined}
@@ -103,7 +123,7 @@ export default function Login() {
             </p>
           )}
 
-          <Button type="submit" disabled={submitting || !email || !password}>
+          <Button type="submit" size="lg" disabled={submitting || !email || !password}>
             {submitting ? <LoaderCircle aria-hidden className="animate-spin" /> : <LogIn aria-hidden />}
             {submitting ? 'Signing in…' : 'Sign in'}
           </Button>

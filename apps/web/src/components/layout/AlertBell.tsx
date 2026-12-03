@@ -13,7 +13,7 @@ export function AlertBell() {
     <Link
       to="/alerts"
       aria-label={count === 0 ? 'Alerts: none firing' : `Alerts: ${count} firing`}
-      className="relative grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative grid size-8 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Bell aria-hidden className="size-4" />
       {count > 0 && (

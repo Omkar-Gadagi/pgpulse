@@ -49,7 +49,19 @@ const loginLimiter = rateLimit({
     res.status(429).json({ error: 'Too many failed login attempts. Try again in 15 minutes.' }),
 });
 
-authRouter.post('/auth/login', loginLimiter, validate(loginSchema), async (req, res) => {
+// Password spraying: one IP trying a few passwords on MANY accounts never hits the
+// per-account limit above, and every attempt costs ~100 ms of scrypt.
+const ipLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.loginRateLimit * 5,
+  skipSuccessfulRequests: true,
+  standardHeaders: false,
+  legacyHeaders: false,
+  handler: (_req, res) =>
+    res.status(429).json({ error: 'Too many failed login attempts. Try again in 15 minutes.' }),
+});
+
+authRouter.post('/auth/login', ipLoginLimiter, loginLimiter, validate(loginSchema), async (req, res) => {
   const { email, password } = req.valid.body;
   const user = await authenticate(email, password);
   if (!user) {
@@ -65,8 +77,9 @@ authRouter.post('/auth/login', loginLimiter, validate(loginSchema), async (req, 
 });
 
 authRouter.post('/auth/logout', async (req, res) => {
-  await deleteSession(req.sessionToken);
+  // Clear the cookie first: even if the database is down, this browser is signed out
   res.clearCookie(SESSION_COOKIE, { ...sessionCookieOptions(0), maxAge: undefined });
+  await deleteSession(req.sessionToken);
   res.status(204).end();
 });
 

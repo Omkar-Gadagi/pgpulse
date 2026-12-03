@@ -11,6 +11,7 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { config } from './config.js';
 import { attachUser, checkOrigin, requireAuth } from './lib/middleware.js';
+import { describeError, isConnectionError } from './lib/errors.js';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { usersRouter } from './routes/users.js';
@@ -19,11 +20,14 @@ import { queriesRouter } from './routes/queries.js';
 import { metricsRouter } from './routes/metrics.js';
 import { activityRouter } from './routes/activity.js';
 import { tablesRouter } from './routes/tables.js';
-import { alertsRouter } from './routes/alerts.js';
+import { createAlertsRouter } from './routes/alerts.js';
 import { settingsRouter } from './routes/settings.js';
 
-/** @param {{ collector: { latestFresh: () => object|null } }} deps */
-export function createApp({ collector }) {
+/**
+ * @param {{ collector: { latestFresh: () => object|null }, onAlertsChanged?: () => void }} deps
+ *   onAlertsChanged: called after a rule is created, edited or deleted
+ */
+export function createApp({ collector, onAlertsChanged = () => {} }) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -55,6 +59,12 @@ export function createApp({ collector }) {
     );
   }
 
+  // Responses are per-user and live: never let a browser or proxy keep a copy
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
   app.use('/api', attachUser);
   app.use('/api', checkOrigin);
 
@@ -70,7 +80,7 @@ export function createApp({ collector }) {
   app.use('/api', metricsRouter);
   app.use('/api', activityRouter);
   app.use('/api', tablesRouter);
-  app.use('/api', alertsRouter); // writes are admin only (enforced inside)
+  app.use('/api', createAlertsRouter({ onChange: onAlertsChanged })); // writes are admin only (enforced inside)
   app.use('/api', settingsRouter);
 
   // Unknown /api/* paths get JSON, not Express's default HTML page
@@ -82,6 +92,10 @@ export function createApp({ collector }) {
   app.use((err, _req, res, _next) => {
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body too large' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Malformed JSON' });
+    if (isConnectionError(err)) {
+      console.warn('[api] database unreachable:', describeError(err));
+      return res.status(503).json({ error: "pgPulse can't reach its database right now. Try again shortly." });
+    }
     console.error('[api] unhandled error:', err);
     res.status(500).json({ error: 'Internal server error' });
   });

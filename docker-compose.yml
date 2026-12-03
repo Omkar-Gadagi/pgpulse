@@ -100,6 +100,7 @@ services:
       PLANWISE_URL: ${PLANWISE_URL:-}
       PLANWISE_API_KEY: ${PLANWISE_API_KEY:-}
       PLANWISE_TIMEOUT_MS: ${PLANWISE_TIMEOUT_MS:-10000}
+      TRUST_PROXY: ${TRUST_PROXY:-}
       NODE_ENV: production
     extra_hosts:
       # Lets the container reach a PlanWise that runs on this computer (also on Linux)

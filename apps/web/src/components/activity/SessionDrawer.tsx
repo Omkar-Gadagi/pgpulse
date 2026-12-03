@@ -23,7 +23,7 @@ interface SessionDrawerProps {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+    <div className="rounded-xl border border-border bg-card px-3 py-2.5">
       <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className="tabular mt-1 text-sm font-medium break-words">{children}</dd>
     </div>

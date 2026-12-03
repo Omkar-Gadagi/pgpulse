@@ -13,16 +13,22 @@ import { seedDefaultRules, startAlertEngine } from './alerts/evaluator.js';
 import { ensureBootstrapAdmin, pruneExpiredSessions } from './lib/auth.js';
 import { describeError } from './lib/errors.js';
 
-// Schema, first admin and default alert rules before anything else runs.
-// If the app DB is down we still start: live metrics don't need it, and the
-// background jobs log and retry.
-try {
-  await migrateAppDb();
-  await ensureBootstrapAdmin();
-  if (await seedDefaultRules()) console.log('[alerts] created default alert rules');
-} catch (err) {
-  console.warn('[app-db] setup skipped (app database unreachable):', describeError(err));
+// Schema, first admin and default alert rules. If the app database isn't up yet
+// we still start (health checks and the UI's "unreachable" banner need us) and
+// keep retrying: giving up here would leave an instance nobody can log in to.
+const SETUP_RETRY_MS = 5000;
+let setupTimer = null;
+async function setupAppDb() {
+  try {
+    await migrateAppDb();
+    await ensureBootstrapAdmin();
+    if (await seedDefaultRules()) console.log('[alerts] created default alert rules');
+  } catch (err) {
+    console.warn(`[app-db] setup failed, retrying in ${SETUP_RETRY_MS / 1000}s:`, describeError(err));
+    setupTimer = setTimeout(setupAppDb, SETUP_RETRY_MS);
+  }
 }
+await setupAppDb();
 
 // One HTTP server shared by Express (REST) and Socket.IO (live updates).
 // Order matters: Socket.IO must attach AFTER the server has its request
@@ -30,7 +36,10 @@ try {
 // Express. The overview route reaches the collector through a small proxy
 // because the collector is created by attachSocket.
 let live;
-const app = createApp({ collector: { latestFresh: () => live.collector.latestFresh() } });
+const app = createApp({
+  collector: { latestFresh: () => live.collector.latestFresh() },
+  onAlertsChanged: () => live.broadcastAlertsChanged(),
+});
 const server = http.createServer(app);
 live = attachSocket(server);
 
@@ -73,6 +82,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[api] ${signal} received, shutting down`);
+  clearTimeout(setupTimer);
   sampler.stop();
   alerts.stop();
   clearInterval(sessionCleanup);

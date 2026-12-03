@@ -300,6 +300,8 @@ export interface ServerToClientEvents {
   'queries:top': (top: TopQueries) => void
   'target:status': (status: TargetStatus) => void
   'alert:event': (event: AlertEvent) => void
+  /** rules were created, edited or deleted: refetch */
+  'alerts:changed': () => void
 }
 
 export interface ClientToServerEvents {

@@ -10,6 +10,7 @@
 // kept in memory and shared by both parts.
 import { targetQuery } from '../db/target.js';
 import { loadSql } from '../sql/index.js';
+import { createLoop } from '../lib/loop.js';
 
 const SQL = {
   connections: loadSql('connections'),
@@ -120,42 +121,31 @@ export function resetBaseline() {
 }
 
 /**
- * Periodic collector. Uses a setTimeout chain rather than setInterval so a slow
- * read can never overlap the next one.
+ * Periodic collector (see lib/loop.js for why runs never overlap or multiply).
  *
- * @param {{ intervalMs:number, onSnapshot:(s:object)=>void, onError:(e:Error)=>void }} opts
+ * @param {{ intervalMs:number, onSnapshot:(s:object)=>void, onError:(e:Error)=>void,
+ *           read?:()=>Promise<object> }} opts  `read` is replaceable in tests
  */
-export function createCollector({ intervalMs, onSnapshot, onError }) {
-  let timer = null;
-  let running = false;
+export function createCollector({ intervalMs, onSnapshot, onError, read = readOverview }) {
   let latest = null;
 
-  async function tick() {
+  const loop = createLoop(async (isCurrent) => {
     try {
-      latest = await readOverview();
-      if (running) onSnapshot(latest);
+      const snapshot = await read();
+      if (!isCurrent()) return;
+      latest = snapshot;
+      onSnapshot(snapshot);
     } catch (err) {
       resetBaseline();
       latest = null;
-      if (running) onError(err);
-    } finally {
-      // Keep going even after errors: this is how we "keep retrying".
-      if (running) timer = setTimeout(tick, intervalMs);
+      if (isCurrent()) onError(err);
     }
-  }
+  }, intervalMs);
 
   return {
-    start() {
-      if (running) return;
-      running = true;
-      tick();
-    },
-    stop() {
-      running = false;
-      clearTimeout(timer);
-      timer = null;
-    },
-    isRunning: () => running,
+    start: loop.start,
+    stop: loop.stop,
+    isRunning: loop.isRunning,
     /** Latest snapshot if it's recent enough to serve as "current". */
     latestFresh() {
       if (!latest) return null;

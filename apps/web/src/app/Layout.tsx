@@ -8,11 +8,13 @@ import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
 import { StatusBanner } from '@/components/layout/StatusBanner'
 import { Toaster } from 'sonner'
+import { useScrollToTop } from '@/hooks/useScrollToTop'
 import { AlertsProvider } from './AlertsProvider'
 import { LiveStatusProvider } from './LiveStatusProvider'
 
 export function Layout() {
   const location = useLocation()
+  useScrollToTop()
 
   return (
     <MotionConfig reducedMotion="user">
@@ -20,7 +22,7 @@ export function Layout() {
         <LiveStatusProvider>
           <AlertsProvider>
           {/* Toasts for alerts firing/resolving; announced to screen readers by sonner */}
-          <Toaster theme="dark" position="bottom-right" richColors closeButton />
+          <Toaster theme="dark" position="bottom-right" closeButton />
           {/* First Tab stop: lets keyboard users jump past the navigation */}
           <a
             href="#main"
@@ -33,7 +35,7 @@ export function Layout() {
             <Sidebar />
             <div className="flex min-w-0 flex-1 flex-col">
               <Topbar />
-              <main id="main" tabIndex={-1} className="flex-1 px-4 py-5 outline-none md:px-6 md:py-6">
+              <main id="main" tabIndex={-1} className="flex-1 px-3 py-6 outline-none md:px-6 lg:px-5 lg:py-7">
                 <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
                   <StatusBanner />
                   <motion.div

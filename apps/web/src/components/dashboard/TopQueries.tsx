@@ -45,7 +45,7 @@ export function TopQueries({ data }: { data: TopQueriesData | null }) {
           No statements recorded yet. pg_stat_statements fills up as the database is used.
         </p>
       ) : (
-        <Table>
+        <Table className="min-w-[36rem]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Query</TableHead>

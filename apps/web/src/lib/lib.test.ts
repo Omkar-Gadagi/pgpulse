@@ -1,6 +1,6 @@
 // Pure helpers: formatting, thresholds, alert units, blocking tree, redirects.
 import { describe, expect, test } from 'vitest'
-import { formatAge, formatBytes, formatInteger, formatMs, formatPercent, formatRatio, formatSeconds, formatSince, oneLineSql } from './format'
+import { formatAge, formatBytes, formatDuration, formatInteger, formatMs, formatPercent, formatRatio, formatSeconds, formatSince, oneLineSql } from './format'
 import { cacheHitStatus, longestQueryStatus, longTransactionStatus, blockedStatus } from './thresholds'
 import { describeCondition, formatMetric, fromInput, toInput } from './alertUnits'
 import { buildBlockingTrees, countWaiting } from './blockingTree'
@@ -28,6 +28,15 @@ describe('format', () => {
     expect(formatInteger(2_555_412)).toBe('2,555,412')
     expect(formatSeconds(95)).toBe('1m 35s')
     expect(formatSeconds(Number.NaN)).toBe('—')
+  })
+
+  test('durations never show 60 seconds or hundreds of minutes', () => {
+    expect(formatSeconds(0.6)).toBe('0.6 s')
+    expect(formatSeconds(59.97)).toBe('1m 0s') // used to be "60.0 s"
+    expect(formatSeconds(119.6)).toBe('2m 0s') // used to be "1m 60s"
+    expect(formatSeconds(18_300)).toBe('5h 5m') // used to be "305m 0s"
+    expect(formatDuration(90_000)).toBe('1d 1h')
+    expect(formatDuration(-3)).toBe('0s') // clock skew between browser and server
   })
 
   test('relative times', () => {

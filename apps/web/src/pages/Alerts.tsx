@@ -13,9 +13,10 @@ import { RuleDialog } from '@/components/alerts/RuleDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useAlerts } from '@/hooks/useAlerts'
 import { useAuth } from '@/hooks/useAuth'
+import { useNow } from '@/hooks/useNow'
 import { api, errorMessage } from '@/lib/api'
 import { describeCondition, formatMetric } from '@/lib/alertUnits'
-import { formatSince } from '@/lib/format'
+import { formatDuration, formatSince } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { AlertEvent, AlertMetric, AlertRule, AlertRuleInput } from '@/lib/types'
 
@@ -33,12 +34,11 @@ function SeverityBadge({ severity }: { severity: 'warning' | 'critical' }) {
   )
 }
 
-function durationBetween(startIso: string, endIso: string | null): string {
-  const seconds = Math.max(0, Math.round(((endIso ? Date.parse(endIso) : Date.now()) - Date.parse(startIso)) / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+const durationBetween = (startIso: string, endMs: number) => formatDuration((endMs - Date.parse(startIso)) / 1000)
+
+/** Ticks every second; its own component so the whole page doesn't re-render. */
+function FiringFor({ since }: { since: string }) {
+  return <>firing for {durationBetween(since, useNow(1000))}</>
 }
 
 export default function Alerts() {
@@ -65,9 +65,10 @@ export default function Alerts() {
     }
   }, [])
 
+  // Also reloads when another admin edits the rules
   useEffect(() => {
     loadRules()
-  }, [loadRules])
+  }, [loadRules, version])
 
   // History reloads whenever an alert event arrives over the socket
   useEffect(() => {
@@ -146,7 +147,7 @@ export default function Alerts() {
                   <span className="font-medium">{e.ruleName}</span>
                   <span className="text-muted-foreground">{e.message}</span>
                   <span className="tabular ml-auto text-xs text-muted-foreground">
-                    firing for {durationBetween(e.startedAt, null)}
+                    <FiringFor since={e.startedAt} />
                     {e.peakValue !== null && ` · worst ${formatMetric(metricOf(e.metric)?.unit, e.peakValue)}`}
                   </span>
                 </li>
@@ -257,7 +258,7 @@ export default function Alerts() {
                       {formatSince(e.startedAt)}
                     </TableCell>
                     <TableCell className="tabular text-right text-xs">
-                      {e.status === 'firing' ? 'ongoing' : durationBetween(e.startedAt, e.resolvedAt)}
+                      {e.resolvedAt ? durationBetween(e.startedAt, Date.parse(e.resolvedAt)) : 'ongoing'}
                     </TableCell>
                   </TableRow>
                 ))}

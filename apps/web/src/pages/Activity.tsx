@@ -7,6 +7,7 @@ import { Hourglass, Lock, Pause, Play, Plug, RefreshCw, Timer, TriangleAlert, Us
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KpiCard } from '@/components/dashboard/KpiCard'
 import { BlockingTree } from '@/components/activity/BlockingTree'
@@ -15,7 +16,6 @@ import { SessionDrawer } from '@/components/activity/SessionDrawer'
 import { ACTIVITY_POLL_MS, useActivity } from '@/hooks/useActivity'
 import { formatInteger, formatSeconds } from '@/lib/format'
 import { blockedStatus, longTransactionStatus } from '@/lib/thresholds'
-import { cn } from '@/lib/utils'
 import type { Session } from '@/lib/types'
 
 type Filter = 'busy' | 'all' | 'active' | 'idle-tx' | 'waiting'
@@ -54,13 +54,12 @@ export default function Activity() {
     [setParams],
   )
 
-  // Keep the last snapshot of every session we've seen, so the drawer can keep
-  // showing a session that just finished instead of going blank.
-  const lastSeen = useRef(new Map<number, Session>())
-  for (const s of data?.sessions ?? []) lastSeen.current.set(s.pid, s)
-
+  // Keep the open session's last snapshot, so the drawer can keep showing a
+  // session that just finished instead of going blank.
+  const lastSelected = useRef<Session | null>(null)
   const current = selectedPid !== null ? data?.sessions.find((s) => s.pid === selectedPid) : undefined
-  const selected = current ?? (selectedPid !== null ? lastSeen.current.get(selectedPid) ?? null : null)
+  if (current) lastSelected.current = current
+  const selected = current ?? (lastSelected.current?.pid === selectedPid ? lastSelected.current : null)
 
   const returnFocus = useRef<HTMLElement | null>(null)
   const closingPid = useRef<number | null>(null)
@@ -107,7 +106,7 @@ export default function Activity() {
           </p>
         )}
 
-        <section aria-label="Session summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <section aria-label="Session summary" className="grid grid-cols-2 gap-3 max-lg:*:last:col-span-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
           <KpiCard label="Sessions" icon={Users} value={summary?.total ?? null} format={formatInteger} hint="client connections" loading={loading} />
           <KpiCard label="Active" icon={Plug} value={summary?.active ?? null} format={formatInteger} hint="running a query now" loading={loading} />
           <KpiCard
@@ -149,25 +148,20 @@ export default function Activity() {
         </Card>
 
         <Card className="gap-2 px-2 py-2">
-          <div className="flex flex-wrap items-center gap-1 px-2 pt-1" role="group" aria-label="Filter sessions">
-            {FILTERS.map((f) => {
-              const count = sessions.filter(f.test).length
-              const pressed = f.value === filter
-              return (
-                <button
-                  key={f.value}
-                  type="button"
-                  aria-pressed={pressed}
-                  onClick={() => updateParams({ filter: f.value === 'busy' ? null : f.value })}
-                  className={cn(
-                    'rounded-md px-2.5 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    pressed ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  {f.label} <span className="tabular opacity-70">{loading ? '' : count}</span>
-                </button>
-              )
-            })}
+          <div className="px-2 pt-2">
+            <Segmented
+              label="Filter sessions"
+              value={filter}
+              onChange={(value) => updateParams({ filter: value === 'busy' ? null : value })}
+              options={FILTERS.map((f) => ({
+                value: f.value,
+                label: (
+                  <>
+                    {f.label} <span className="tabular opacity-90">{loading ? '' : sessions.filter(f.test).length}</span>
+                  </>
+                ),
+              }))}
+            />
           </div>
 
           {loading ? (

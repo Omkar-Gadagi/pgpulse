@@ -10,7 +10,7 @@
 //   condition true, < duration    → remember when it started (pending)
 //   condition true, >= duration   → open a "firing" event (once), track peak
 //   value unknown (null)          → no change (don't fire or resolve on missing data)
-//   rule disabled                 → resolve its open event
+//   rule disabled or edited       → resolve its open event
 import { appQuery } from '../db/app.js';
 import { readOverview } from '../collectors/overview.js';
 import { readActivity } from '../collectors/activity.js';
@@ -49,6 +49,15 @@ export function evaluateRules(rules, values, openEvents, breachSince, now) {
     if (!rule.enabled) {
       breachSince.delete(id);
       if (open) resolve.push({ event: open, rule, value: null, reason: 'rule disabled' });
+      continue;
+    }
+
+    // The rule was edited after this breach/event began: that state belongs to the
+    // OLD condition (maybe another metric), so close it and start over.
+    const editedAt = rule.updated_at ? new Date(rule.updated_at).getTime() : 0;
+    if (breachSince.get(id) < editedAt) breachSince.delete(id);
+    if (open && new Date(open.started_at).getTime() < editedAt) {
+      resolve.push({ event: open, rule, value: null, reason: 'rule edited' });
       continue;
     }
 

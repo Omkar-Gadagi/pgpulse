@@ -60,13 +60,23 @@ export function formatDecimal(value: number | null | undefined): string {
   return decimalFormat.format(value)
 }
 
-/** Seconds of a running query: 0.6 → "0.6 s", 95 → "1m 35s" */
+/** Whole-second duration: 45 → "45s", 119.6 → "2m 0s", 18300 → "5h 5m", 90000 → "1d 1h" */
+export function formatDuration(seconds: number): string {
+  // Round ONCE, before splitting; rounding the remainder gave "1m 60s" for 119.6
+  const total = Math.max(0, Math.round(seconds))
+  if (total < 60) return `${total}s`
+  const minutes = Math.floor(total / 60)
+  if (minutes < 60) return `${minutes}m ${total % 60}s`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ${minutes % 60}m`
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`
+}
+
+/** Like formatDuration, with a decimal under a minute: 0.6 → "0.6 s", 95 → "1m 35s" */
 export function formatSeconds(seconds: number | null | undefined): string {
   if (isMissing(seconds)) return DASH
-  if (seconds < 60) return `${seconds.toFixed(1)} s`
-  const minutes = Math.floor(seconds / 60)
-  const rest = Math.round(seconds % 60)
-  return `${minutes}m ${rest}s`
+  if (seconds < 59.95) return `${Math.max(0, seconds).toFixed(1)} s`
+  return formatDuration(seconds)
 }
 
 /** "updated 3s ago" style relative age from a timestamp (ms since epoch). */

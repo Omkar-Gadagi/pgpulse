@@ -48,13 +48,13 @@ export const highchartsTheme: Options = {
   legend: {
     itemStyle: { color: palette.textMuted, fontWeight: '500', fontSize: '12px' },
     itemHoverStyle: { color: palette.text },
-    itemHiddenStyle: { color: '#5b6370' },
+    itemHiddenStyle: { color: '#5d6880' },
   },
 
   tooltip: {
     backgroundColor: palette.popover,
     borderColor: palette.border,
-    borderRadius: 8,
+    borderRadius: 10,
     shadow: false,
     style: { color: palette.text, fontSize: '12px' },
   },

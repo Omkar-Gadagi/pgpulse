@@ -11,11 +11,11 @@ export function MobileNav() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation menu">
+        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation menu">
           <Menu aria-hidden />
         </Button>
       </SheetTrigger>
-      <SheetContent side="left" className="w-64 gap-6 bg-sidebar py-5">
+      <SheetContent side="left" className="w-72 gap-6 py-5">
         {/* Title/description are required for screen readers; visually hidden */}
         <SheetTitle className="sr-only">Navigation</SheetTitle>
         <SheetDescription className="sr-only">Pages of pgPulse</SheetDescription>

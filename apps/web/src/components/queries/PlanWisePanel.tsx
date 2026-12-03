@@ -60,7 +60,7 @@ export function PlanWisePanel({ queryId }: { queryId: string }) {
             {state.data.findings.map((f, i) => {
               const { icon: Icon, label, className } = SEVERITY[f.severity]
               return (
-                <li key={`${f.ruleId}-${i}`} className="rounded-lg border border-border bg-card p-3 text-sm">
+                <li key={`${f.ruleId}-${i}`} className="rounded-xl border border-border bg-card p-3 text-sm">
                   <p className={cn('flex items-center gap-2 font-medium', className)}>
                     <Icon aria-hidden className="size-4 shrink-0" />
                     <span>

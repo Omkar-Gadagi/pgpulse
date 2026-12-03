@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Gauge } from 'lucide-react'
 import { KpiCard } from '@/components/dashboard/KpiCard'
+import { AnimatedNumber } from '@/components/dashboard/AnimatedNumber'
 import { Findings } from '@/components/tables/Findings'
 import { SortableTable, type Column } from '@/components/tables/SortableTable'
 import { LiveDot } from '@/components/layout/LiveDot'
@@ -19,6 +20,14 @@ describe('KpiCard', () => {
   test('healthy cards show no badge', () => {
     render(<KpiCard label="TPS" icon={Gauge} value={1} format={(v) => String(v)} status="healthy" />)
     expect(screen.queryByText('Healthy')).not.toBeInTheDocument()
+  })
+})
+
+describe('AnimatedNumber', () => {
+  test('small counts change at once, so they never contradict the list beside them', () => {
+    const { container, rerender } = render(<AnimatedNumber value={3} format={String} />)
+    rerender(<AnimatedNumber value={0} format={String} />)
+    expect(container).toHaveTextContent(/^0$/)
   })
 })
 
