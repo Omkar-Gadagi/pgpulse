@@ -25,7 +25,7 @@ RUN npx --workspace=@pgpulse/web vite build
 
 # ── 2. Serve ─────────────────────────────────────────────────
 # nginx-unprivileged runs as a non-root user and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.28-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # *.template files are run through envsubst at startup into /etc/nginx/conf.d/
 # (the official image's entrypoint does this), filling in the CSP's API origins.
 COPY apps/web/nginx/ /etc/nginx/templates/
