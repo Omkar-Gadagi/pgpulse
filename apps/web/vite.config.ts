@@ -21,8 +21,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: Number(env.WEB_PORT) || 5173,
       strictPort: true,
-      // Listen on all interfaces so the dev server also works inside Docker
-      host: true,
+      // localhost only: the dev server serves source files and must not be
+      // reachable from other machines (Docker uses the nginx image instead)
+      host: 'localhost',
     },
     build: {
       // Highcharts alone is ~500 kB minified (~170 kB gzipped). It's only in the

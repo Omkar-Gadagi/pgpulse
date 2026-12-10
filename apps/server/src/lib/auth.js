@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
 import { appPool, appQuery } from '../db/app.js';
 import { config } from '../config.js';
-import { MIN_PASSWORD_LENGTH, getDummyHash, hashPassword, verifyPassword } from './password.js';
+import { MIN_PASSWORD_LENGTH, getDummyHash, hashPassword, isPublicPassword, needsRehash, verifyPassword } from './password.js';
 
 export const SESSION_COOKIE = 'pgpulse_session';
 export const ROLES = Object.freeze(['admin', 'viewer']);
@@ -31,6 +31,8 @@ export function toPublicUser(row) {
     role: row.role,
     createdAt: row.created_at?.toISOString?.() ?? row.created_at ?? null,
     lastLoginAt: row.last_login_at?.toISOString?.() ?? row.last_login_at ?? null,
+    /** Signed in with a password from .env.example: the UI asks them to change it */
+    mustChangePassword: Boolean(row.must_change_password),
   };
 }
 
@@ -104,13 +106,20 @@ export async function authenticate(email, password) {
   const user = await findUserByEmail(email);
   const ok = await verifyPassword(password, user?.password_hash ?? (await getDummyHash()));
   if (!user || !ok) return null;
-  await appQuery('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-  return user;
+  // Upgrade hashes made with older scrypt settings while we have the password
+  const newHash = needsRehash(user.password_hash) ? await hashPassword(password) : null;
+  const { rows } = await appQuery(
+    `UPDATE users SET last_login_at = now(), must_change_password = $2,
+       password_hash = COALESCE($3, password_hash)
+     WHERE id = $1 RETURNING *`,
+    [user.id, isPublicPassword(password), newHash],
+  );
+  return rows[0] ?? user;
 }
 
 export async function setPassword(userId, password) {
   const passwordHash = await hashPassword(password);
-  await appQuery('UPDATE users SET password_hash = $2 WHERE id = $1', [userId, passwordHash]);
+  await appQuery('UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1', [userId, passwordHash]);
 }
 
 /** First start with an empty users table: create the admin from ADMIN_EMAIL / ADMIN_PASSWORD. */

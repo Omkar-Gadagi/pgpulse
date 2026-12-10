@@ -8,6 +8,13 @@ server {
   root /usr/share/nginx/html;
   server_tokens off; # don't advertise the nginx version
 
+  # Dotfiles (.env, .git/…) never exist here. Answer 404 instead of the app's
+  # index.html, so scanners and people don't mistake it for a leaked file.
+  location ~ /\. {
+    include /etc/nginx/conf.d/security-headers.inc;
+    return 404;
+  }
+
   # Vite puts a content hash in asset filenames, so they can be cached forever.
   location /assets/ {
     include /etc/nginx/conf.d/security-headers.inc;

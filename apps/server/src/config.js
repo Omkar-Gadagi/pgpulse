@@ -36,10 +36,28 @@ function boolean(name, fallback) {
 
 const isProduction = process.env.NODE_ENV === 'production';
 
+/**
+ * TRUST_PROXY: a hop count (1) or addresses/subnets of the proxy ("10.0.0.0/8").
+ * "true" would trust every X-Forwarded-For header, so any client could pick its
+ * own IP and dodge the rate limits; it is read as 1 hop instead.
+ */
+function trustProxy() {
+  const raw = (process.env.TRUST_PROXY || '').trim();
+  if (!raw || raw === 'false' || raw === '0') return false;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw === 'true') {
+    console.warn('[config] TRUST_PROXY=true trusts any X-Forwarded-For header; using 1 hop instead');
+    return 1;
+  }
+  return raw;
+}
+
 export const config = Object.freeze({
   isProduction,
   isTest: process.env.NODE_ENV === 'test',
   port: integer('SERVER_PORT', 4000),
+  /** Express "trust proxy" setting, or false (see trustProxy above) */
+  trustProxy: trustProxy(),
   /** Browser origins allowed to call the API (comma-separated). Also the CSRF allowlist. */
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')

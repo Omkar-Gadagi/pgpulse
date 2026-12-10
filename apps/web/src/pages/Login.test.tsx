@@ -20,6 +20,7 @@ function renderLogin(auth: Partial<AuthState>, initialPath = '/login') {
     unavailableReason: null,
     login: vi.fn(),
     logout: vi.fn(),
+    passwordChanged: vi.fn(),
     ...auth,
   }
   const router = createMemoryRouter(

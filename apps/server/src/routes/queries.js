@@ -34,8 +34,15 @@ function unavailable(res, err) {
   res.status(503).json({ error: 'Could not read pg_stat_statements', detail: describeError(err) });
 }
 
+// ?a=1&a=2 arrives as an array; only plain strings are accepted
+const oneValue = (value) => (value === undefined || typeof value === 'string' ? value : null);
+
 queriesRouter.get('/queries', async (req, res) => {
-  const sort = req.query.sort ?? DEFAULT_SORT;
+  const [sortParam, limitParam, searchParam] = ['sort', 'limit', 'search'].map((k) => oneValue(req.query[k]));
+  if (sortParam === null || limitParam === null || searchParam === null) {
+    return res.status(400).json({ error: 'Each query parameter may appear only once' });
+  }
+  const sort = sortParam ?? DEFAULT_SORT;
   if (!Object.hasOwn(SORTS, sort)) {
     return res
       .status(400)
@@ -43,15 +50,15 @@ queriesRouter.get('/queries', async (req, res) => {
   }
 
   let limit = DEFAULT_LIMIT;
-  if (req.query.limit !== undefined) {
-    limit = Number.parseInt(req.query.limit, 10);
+  if (limitParam !== undefined) {
+    limit = /^-?\d{1,9}$/.test(limitParam) ? Number(limitParam) : Number.NaN;
     if (Number.isNaN(limit)) {
       return res.status(400).json({ error: 'limit must be an integer' });
     }
     limit = Math.min(Math.max(limit, 1), MAX_LIMIT);
   }
 
-  const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const rawSearch = searchParam?.trim() ?? '';
   if (rawSearch.length > MAX_SEARCH_LENGTH) {
     return res.status(400).json({ error: `search must be at most ${MAX_SEARCH_LENGTH} characters` });
   }

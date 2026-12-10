@@ -9,14 +9,24 @@ import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCb);
 
+// OWASP's scrypt baseline: N=2^15, r=8, p=3 (32 MiB, about 3x the work of p=1).
+// Hashes made with older settings still verify and are upgraded at the next login.
 const N = 2 ** 15; // CPU/memory cost (~32 MiB per hash)
 const R = 8;
-const P = 1;
+const P = 3;
 const KEY_LENGTH = 64;
 const MAX_MEM = 64 * 1024 * 1024;
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 200;
+
+/**
+ * Passwords printed in .env.example and the README. Anyone can read them, so an
+ * account that still uses one is asked to change it, and nobody can choose one.
+ */
+const PUBLIC_PASSWORDS = new Set(['change-me-admin-password']);
+export const isPublicPassword = (password) => PUBLIC_PASSWORDS.has(password);
+export const PUBLIC_PASSWORD_MESSAGE = 'This password is published in .env.example. Choose another one';
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);
@@ -37,6 +47,12 @@ export async function verifyPassword(password, stored) {
   });
   // Constant-time comparison: no early exit that leaks how many bytes matched
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+/** True when a stored hash was made with weaker settings than today's. */
+export function needsRehash(stored) {
+  const parts = String(stored).split('$');
+  return parts.length !== 6 || parts[0] !== 'scrypt' || Number(parts[1]) < N || Number(parts[2]) < R || Number(parts[3]) < P;
 }
 
 // A real hash of a random password, used when the email doesn't exist so a

@@ -6,6 +6,7 @@ import { Outlet, useLocation } from 'react-router'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
+import { PublicPasswordBanner } from '@/components/layout/PublicPasswordBanner'
 import { StatusBanner } from '@/components/layout/StatusBanner'
 import { Toaster } from 'sonner'
 import { useScrollToTop } from '@/hooks/useScrollToTop'
@@ -37,6 +38,7 @@ export function Layout() {
               <Topbar />
               <main id="main" tabIndex={-1} className="flex-1 px-3 py-6 outline-none md:px-6 lg:px-5 lg:py-7">
                 <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+                  <PublicPasswordBanner />
                   <StatusBanner />
                   <motion.div
                     key={location.pathname}

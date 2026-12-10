@@ -3,11 +3,13 @@ import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth } from '@/hooks/useAuth'
 import { api, ApiError, errorMessage } from '@/lib/api'
 
 const MIN_LENGTH = 12
 
 export function ChangePassword() {
+  const { passwordChanged } = useAuth()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -27,9 +29,13 @@ export function ChangePassword() {
       setCurrent('')
       setNext('')
       setConfirm('')
+      passwordChanged()
       setMessage({ kind: 'ok', text: 'Password changed. Your other sessions were signed out.' })
     } catch (err) {
-      const text = err instanceof ApiError && err.fieldError('currentPassword') ? 'Current password is incorrect' : errorMessage(err)
+      const text =
+        err instanceof ApiError && err.fieldError('currentPassword')
+          ? 'Current password is incorrect'
+          : (err instanceof ApiError && err.fieldError('newPassword')) || errorMessage(err)
       setMessage({ kind: 'error', text })
     } finally {
       setSaving(false)
@@ -37,7 +43,7 @@ export function ChangePassword() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-3" noValidate aria-label="Change password">
+    <form id="change-password" onSubmit={onSubmit} className="flex max-w-md flex-col gap-3" noValidate aria-label="Change password">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="pw-current">Current password</Label>
         <Input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />

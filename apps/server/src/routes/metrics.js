@@ -43,7 +43,7 @@ export const metricsRouter = Router();
 
 metricsRouter.get('/metrics/history', async (req, res) => {
   const range = req.query.range ?? DEFAULT_RANGE;
-  if (!Object.hasOwn(RANGES, range)) {
+  if (typeof range !== 'string' || !Object.hasOwn(RANGES, range)) {
     return res.status(400).json({ error: `Invalid range "${range}"`, allowed: Object.keys(RANGES) });
   }
 

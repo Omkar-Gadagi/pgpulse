@@ -232,6 +232,8 @@ export interface User {
   role: Role
   createdAt: string | null
   lastLoginAt: string | null
+  /** Signed in with a password printed in .env.example: asked to change it */
+  mustChangePassword?: boolean
 }
 
 // ── Alerts ──

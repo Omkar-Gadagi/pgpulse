@@ -71,7 +71,7 @@ npm test                    # server unit tests + web component tests
 npm run test:integration    # API tests against the real database
 ```
 
-The server has 79 tests and the web app 58. GitHub Actions runs all of them on every push, against a real PostgreSQL 16, and builds both Docker images.
+The server has 96 tests and the web app 63. GitHub Actions runs all of them on every push, against a real PostgreSQL 16, and builds both Docker images.
 
 ## Architecture
 
@@ -92,13 +92,14 @@ The server has 79 tests and the web app 58. GitHub Actions runs all of them on e
 
 ## Security
 
-- Passwords hashed with scrypt.
+- Passwords hashed with scrypt at OWASP's settings; anyone still using the example password is told to change it.
 - Server-side sessions in an httpOnly, SameSite cookie; ending one also closes its live connection.
 - Role checks on every write, plus login rate limiting per account and per IP address.
 - CSRF protection (an Origin check on writes and on the WebSocket).
 - Input validation on every request, and SQL that only uses bind parameters and whitelists.
 - A strict Content-Security-Policy and other security headers.
-- Containers run as non-root users.
+- The server uses its own database user that owns only pgPulse's database, never the superuser.
+- Docker publishes ports on 127.0.0.1 only, and containers run as non-root users.
 
 See [SECURITY.md](SECURITY.md) for production hardening and how to report a vulnerability.
 

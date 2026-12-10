@@ -45,6 +45,8 @@ const STATEMENTS = [
      user_agent  TEXT,
      ip          TEXT
    )`,
+  // Set at login when the password is one printed in .env.example
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false`,
   `CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id)`,
   `CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions (expires_at)`,
 

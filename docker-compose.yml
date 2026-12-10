@@ -5,6 +5,7 @@
 #
 # Services
 #   postgres  PostgreSQL 16 with pg_stat_statements: demo_shop (monitored) + pgpulse (app)
+#   db-setup  one-shot: creates the least-privilege roles the server uses, then exits
 #   loadgen   fake traffic: pgbench + deliberately slow queries
 #   server    pgPulse API (Express + Socket.IO), read-only access to demo_shop,
 #             users/sessions/alerts in the pgpulse database
@@ -13,6 +14,8 @@
 # Sign in with ADMIN_EMAIL / ADMIN_PASSWORD from .env.
 #
 # Host ports are configurable in .env: POSTGRES_PORT, SERVER_PORT, WEB_PORT.
+# Ports are published on 127.0.0.1 only, so other machines on your network
+# can't reach the database or the app. Set BIND_ADDRESS=0.0.0.0 to change that.
 
 name: pgpulse
 
@@ -37,7 +40,7 @@ services:
       READER_PASSWORD: ${READER_PASSWORD:?set READER_PASSWORD in .env}
     ports:
       # host:container — host side configurable in case 5432 is already taken
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Scripts in docker-entrypoint-initdb.d run ONLY on an empty data volume
@@ -52,6 +55,27 @@ services:
       retries: 30
       start_period: 10s
     restart: unless-stopped
+
+  # Runs on every start: makes sure the server's database user exists, owns only
+  # the pgpulse database and has the password from .env (see setup-roles.sql)
+  db-setup:
+    image: postgres:16
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      READER_USER: ${READER_USER:-pgpulse_reader}
+      READER_PASSWORD: ${READER_PASSWORD}
+      APP_DB_USER: ${APP_DB_USER:-pgpulse_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      - ./docker/postgres/setup-roles.sh:/pgpulse/setup-roles.sh:ro
+      - ./docker/postgres/setup-roles.sql:/pgpulse/setup-roles.sql:ro
+    entrypoint: ["bash", "/pgpulse/setup-roles.sh"]
+    restart: "no"
 
   loadgen:
     image: postgres:16
@@ -75,14 +99,15 @@ services:
       context: .
       dockerfile: apps/server/Dockerfile
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
     environment:
       # Inside the compose network the database is reached by its service name
       # ("postgres") on its container port (5432), not localhost:5433.
       # Passwords containing URL special characters (@ : / ?) must be %-encoded here.
       TARGET_DATABASE_URL: postgres://${READER_USER:-pgpulse_reader}:${READER_PASSWORD}@postgres:5432/demo_shop
-      APP_DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/pgpulse
+      # Its own user, not the superuser: a bug in the server can't touch demo_shop or Postgres itself
+      APP_DATABASE_URL: postgres://${APP_DB_USER:-pgpulse_app}:${APP_DB_PASSWORD}@postgres:5432/pgpulse
       SERVER_PORT: 4000
       # The browser loads the UI from the web container's HOST port
       CORS_ORIGIN: http://localhost:${WEB_PORT:-5173}
@@ -106,7 +131,7 @@ services:
       # Lets the container reach a PlanWise that runs on this computer (also on Linux)
       - "host.docker.internal:host-gateway"
     ports:
-      - "${SERVER_PORT:-4000}:4000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${SERVER_PORT:-4000}:4000"
     healthcheck:
       # busybox wget ships with alpine; /api/health answers 200 while the API is up
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:4000/api/health || exit 1"]
@@ -132,7 +157,7 @@ services:
       API_ORIGIN: http://localhost:${SERVER_PORT:-4000}
       API_WS_ORIGIN: ws://localhost:${SERVER_PORT:-4000}
     ports:
-      - "${WEB_PORT:-5173}:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-5173}:8080"
     restart: unless-stopped
 
 volumes:

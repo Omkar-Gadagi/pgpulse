@@ -32,7 +32,7 @@ export function createApp({ collector, onAlertsChanged = () => {} }) {
 
   app.disable('x-powered-by');
   // Behind a reverse proxy, set TRUST_PROXY (e.g. 1) so req.ip is the client, not the proxy
-  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+  if (config.trustProxy !== false) app.set('trust proxy', config.trustProxy);
 
   // Security headers. The API only serves JSON, so the strictest CSP is fine.
   // CORP "same-site" lets the UI on another port of the same host fetch it.
@@ -43,6 +43,7 @@ export function createApp({ collector, onAlertsChanged = () => {} }) {
         directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
       },
       crossOriginResourcePolicy: { policy: 'same-site' },
+      xFrameOptions: { action: 'deny' }, // nothing here is meant to be framed
       // HSTS only means something over HTTPS; same switch as the Secure cookie flag
       strictTransportSecurity: config.cookieSecure,
     }),

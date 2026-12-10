@@ -11,7 +11,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ROLES, changeUserKeepingAnAdmin, createUser, deleteUserSessions, findUserByEmail, listUsers, toPublicUser } from '../lib/auth.js';
 import { requireRole, validate } from '../lib/middleware.js';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/password.js';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PUBLIC_PASSWORD_MESSAGE, isPublicPassword } from '../lib/password.js';
 
 export const usersRouter = Router();
 usersRouter.use('/users', requireRole('admin'));
@@ -23,7 +23,8 @@ const createSchema = z.object({
   password: z
     .string()
     .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
-    .max(MAX_PASSWORD_LENGTH),
+    .max(MAX_PASSWORD_LENGTH)
+    .refine((p) => !isPublicPassword(p), PUBLIC_PASSWORD_MESSAGE),
   role: z.enum(ROLES),
 });
 

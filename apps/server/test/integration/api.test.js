@@ -112,7 +112,8 @@ describe('authentication', () => {
     const cookie = res.headers['set-cookie'][0];
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Lax/);
-    assert.doesNotMatch(JSON.stringify(res.body), /password/i, 'no password hash in the response');
+    assert.doesNotMatch(JSON.stringify(res.body), /password_hash|passwordHash|scrypt\$/i, 'no password hash in the response');
+    assert.equal(res.body.user.password_hash, undefined);
   });
 
   test('/auth/me returns the current user', async () => {
@@ -156,6 +157,63 @@ describe('authentication', () => {
     assert.equal((await request(app).get('/api/auth/me').set('Cookie', sessionA)).status, 200, 'current session kept');
     assert.equal((await request(app).get('/api/auth/me').set('Cookie', sessionB)).status, 401, 'other session revoked');
     await login({ email, password: 'new-password-long-enough' });
+  });
+
+  test('guessing the current password on the change form is rate limited', async () => {
+    const email = `pwguess-${run}@test.local`;
+    const password = `real-password-${run}`;
+    await createUser({ email, password, role: 'viewer' });
+    const cookie = await login({ email, password });
+    const statuses = [];
+    for (let i = 0; i < 7; i++) {
+      const res = await request(app).post('/api/auth/password').set('Cookie', cookie).send({ currentPassword: `guess-${i}`, newPassword: 'another-long-password' });
+      statuses.push(res.status);
+    }
+    assert.deepEqual(statuses.slice(0, 5), [400, 400, 400, 400, 400]);
+    assert.equal(statuses.at(-1), 429);
+  });
+
+  test('signing in again ends the session this browser already had', async () => {
+    const before = await login(VIEWER);
+    const res = await request(app).post('/api/auth/login').set('Cookie', before).send(VIEWER);
+    assert.equal(res.status, 200);
+    assert.equal((await request(app).get('/api/auth/me').set('Cookie', before)).status, 401, 'old token revoked');
+    const after = res.headers['set-cookie'][0].split(';')[0];
+    assert.equal((await request(app).get('/api/auth/me').set('Cookie', after)).status, 200);
+  });
+
+  test('the password published in .env.example is flagged at login and cannot be chosen', async () => {
+    const PUBLIC = 'change-me-admin-password';
+    const email = `public-${run}@test.local`;
+    await createUser({ email, password: PUBLIC, role: 'viewer' }); // as the first-start admin is
+    const loginRes = await request(app).post('/api/auth/login').send({ email, password: PUBLIC });
+    assert.equal(loginRes.body.user.mustChangePassword, true);
+    const cookie = loginRes.headers['set-cookie'][0].split(';')[0];
+
+    const same = await request(app).post('/api/auth/password').set('Cookie', cookie).send({ currentPassword: PUBLIC, newPassword: PUBLIC });
+    assert.equal(same.status, 400);
+    const created = await request(app).post('/api/users').set('Cookie', adminCookie).send({ email: `public2-${run}@test.local`, password: PUBLIC, role: 'viewer' });
+    assert.equal(created.status, 400);
+
+    const ok = await request(app).post('/api/auth/password').set('Cookie', cookie).send({ currentPassword: PUBLIC, newPassword: `private-password-${run}` });
+    assert.equal(ok.status, 204);
+    const me = await request(app).get('/api/auth/me').set('Cookie', cookie);
+    assert.equal(me.body.user.mustChangePassword, false);
+  });
+
+  test('hashes made with older scrypt settings are upgraded at login', async () => {
+    const { scrypt } = await import('node:crypto');
+    const email = `rehash-${run}@test.local`;
+    const password = `rehash-password-${run}`;
+    const user = await createUser({ email, password, role: 'viewer' });
+    const salt = Buffer.from('fedcba9876543210');
+    const key = await new Promise((ok, fail) => scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? fail(e) : ok(k))));
+    await appQuery('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, ['scrypt', 32768, 8, 1, salt.toString('base64'), key.toString('base64')].join('$')]);
+
+    await login({ email, password });
+    const { rows } = await appQuery('SELECT password_hash FROM users WHERE id = $1', [user.id]);
+    assert.match(rows[0].password_hash, /^scrypt\$32768\$8\$3\$/);
+    await login({ email, password }); // and the new hash works
   });
 });
 
@@ -260,6 +318,15 @@ describe('CSRF and input hardening', () => {
     const search = await request(app).get(`/api/queries?search=${encodeURIComponent("'; DROP TABLE users; --")}`).set('Cookie', viewerCookie);
     assert.equal(search.status, 200);
     assert.equal(search.body.queries.length, 0);
+  });
+
+  test('repeated query parameters are rejected instead of coerced', async () => {
+    for (const qs of ['sort=calls&sort=total_time', 'limit=1&limit=2', 'search=a&search=b']) {
+      const res = await request(app).get(`/api/queries?${qs}`).set('Cookie', viewerCookie);
+      assert.equal(res.status, 400, qs);
+    }
+    assert.equal((await request(app).get('/api/queries?limit=5abc').set('Cookie', viewerCookie)).status, 400);
+    assert.equal((await request(app).get('/api/metrics/history?range=1h&range=6h').set('Cookie', viewerCookie)).status, 400);
   });
 
   test('alert rule validation rejects unknown metrics', async () => {

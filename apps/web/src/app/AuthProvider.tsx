@@ -106,9 +106,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [becomeAnonymous])
 
+  const passwordChanged = useCallback(() => {
+    setUser((current) => (current ? { ...current, mustChangePassword: false } : current))
+  }, [])
+
   const value: AuthState = useMemo(
-    () => ({ status, user, isAdmin: user?.role === 'admin', unavailableReason, login, logout }),
-    [status, user, unavailableReason, login, logout],
+    () => ({ status, user, isAdmin: user?.role === 'admin', unavailableReason, login, logout, passwordChanged }),
+    [status, user, unavailableReason, login, logout, passwordChanged],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

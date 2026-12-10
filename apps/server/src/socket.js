@@ -33,6 +33,8 @@ export function attachSocket(httpServer) {
   const io = new Server(httpServer, {
     // credentials: true lets the browser send the session cookie on the handshake
     cors: { origin: config.corsOrigins, credentials: true },
+    // Clients only send tiny subscribe messages; the 1 MB default invites abuse
+    maxHttpBufferSize: 10_000,
   });
 
   // Every connection must belong to a logged-in user. The Origin check
