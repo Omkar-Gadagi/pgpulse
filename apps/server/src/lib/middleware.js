@@ -1,5 +1,5 @@
 // Express middleware for authentication, authorization, CSRF and validation.
-import { parse as parseCookies } from 'cookie';
+import { parseCookie as parseCookies } from 'cookie';
 import { config } from '../config.js';
 import { SESSION_COOKIE, userForToken } from './auth.js';
 import { describeError } from './errors.js';

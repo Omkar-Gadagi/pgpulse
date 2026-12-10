@@ -3,7 +3,7 @@
 #   docker build -f apps/server/Dockerfile -t pgpulse-server .
 
 # ── 1. Dependencies (production only) ────────────────────────
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 
 # Copy only the manifests first, so this layer is cached until dependencies change.
@@ -18,7 +18,7 @@ RUN npm ci --omit=dev --workspace=@pgpulse/server --ignore-scripts \
  && npm cache clean --force
 
 # ── 2. Runtime ───────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 

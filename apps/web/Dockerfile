@@ -3,7 +3,7 @@
 #   docker build -f apps/web/Dockerfile --build-arg VITE_API_URL=http://localhost:4000 -t pgpulse-web .
 
 # ── 1. Build ─────────────────────────────────────────────────
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -25,7 +25,7 @@ RUN npx --workspace=@pgpulse/web vite build
 
 # ── 2. Serve ─────────────────────────────────────────────────
 # nginx-unprivileged runs as a non-root user and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.28-alpine
 # *.template files are run through envsubst at startup into /etc/nginx/conf.d/
 # (the official image's entrypoint does this), filling in the CSP's API origins.
 COPY apps/web/nginx/ /etc/nginx/templates/

@@ -9,7 +9,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "dev": "npm run dev --workspaces --if-present",
@@ -37,6 +37,9 @@
     "highcharts"
   ],
   "overrides": {
-    "ws": "^8.23.0"
+    "ws": "^8.23.2",
+    "engine.io-client": {
+      "ws": "^8.23.2"
+    }
   }
 }
