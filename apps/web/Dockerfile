@@ -3,7 +3,7 @@
 #   docker build -f apps/web/Dockerfile --build-arg VITE_API_URL=http://localhost:4000 -t pgpulse-web .
 
 # ── 1. Build ─────────────────────────────────────────────────
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
